@@ -6,7 +6,8 @@ export type ExternalIntegrationScope =
   | 'read:progress'
   | 'write:messages'
   | 'submit:tasks'
-  | 'sync:reports';
+  | 'sync:reports'
+  | 'gateway:execute';
 
 export interface ExternalIntegrationTokenRecord {
   id: string;
@@ -20,6 +21,7 @@ export interface ExternalIntegrationTokenRecord {
   lastUsedAt: string | null;
   usageCount: number;
   revokedAt: string | null;
+  expiresAt?: string;
 }
 
 export interface DiagnosticCheckEvidence {
@@ -102,6 +104,7 @@ const VALID_SCOPES: ExternalIntegrationScope[] = [
   'write:messages',
   'submit:tasks',
   'sync:reports',
+  'gateway:execute',
 ];
 
 function nowIso(): string {
@@ -174,6 +177,9 @@ export class ProductionIntegrationEngine {
     const scopes = Array.from(
       new Set(rawScopes.filter((s): s is ExternalIntegrationScope => VALID_SCOPES.includes(s as ExternalIntegrationScope))),
     );
+    if (scopes.includes('gateway:execute') && provider !== 'pc_sync_agent') {
+      throw new Error('Gateway execution requires a dedicated PC sync agent token.');
+    }
     if (scopes.length === 0) {
       scopes.push('read:progress');
     }
@@ -195,6 +201,7 @@ export class ProductionIntegrationEngine {
       lastUsedAt: null,
       usageCount: 0,
       revokedAt: null,
+      ...(scopes.includes('gateway:execute') ? { expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() } : {}),
     };
 
     this.state.tokens.unshift(record);
@@ -237,7 +244,8 @@ export class ProductionIntegrationEngine {
       return storedBuf.length === candidateBuf.length && crypto.timingSafeEqual(storedBuf, candidateBuf);
     });
 
-    if (!match || match.revokedAt) {
+    if (!match || match.revokedAt || (match.expiresAt && (!Number.isFinite(Date.parse(match.expiresAt)) || Date.parse(match.expiresAt) <= Date.now())) ||
+        (requiredScope === 'gateway:execute' && !match.expiresAt)) {
       return { ok: false, status: 401, error: 'Integration token is invalid or has been revoked.' };
     }
 

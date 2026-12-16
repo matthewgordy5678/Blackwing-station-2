@@ -1,3 +1,4 @@
+import { chatgptGatewayRoutes } from './server/chatgptGateway.ts';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -161,7 +162,11 @@ dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
 const PROJECT_ROOT = path.resolve(process.cwd());
-const DATA_DIR = path.resolve(PROJECT_ROOT, 'data');
+const configuredStateDir = process.env.STATION_STATE_DIR?.trim();
+if (configuredStateDir && (!path.isAbsolute(configuredStateDir) || !fs.existsSync(configuredStateDir) || !fs.statSync(configuredStateDir).isDirectory())) {
+  throw new Error('STATION_STATE_DIR must be an existing absolute directory.');
+}
+const DATA_DIR = configuredStateDir || path.resolve(PROJECT_ROOT, 'data');
 
 export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DIR) {
   const app = express();
@@ -254,7 +259,7 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
   }
 
   function isGenuineLocalDevLoopback(req: Request): boolean {
-    if (process.env.NODE_ENV === 'production') {
+    if (process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE)) {
       return false;
     }
     // Never trust spoofable X-Forwarded-For headers; inspect actual TCP peer address
@@ -279,7 +284,7 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
   } {
     const credential = extractWriteCredential(req);
     const writeProtected = adapter.isWriteProtected();
-    const isProduction = process.env.NODE_ENV === 'production';
+    const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
 
     if (credential) {
       if (writeProtected && timingSafeMatchesToken(credential, adapter.getExpectedWriteToken())) {
@@ -336,7 +341,7 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
   function requireWriteAuth(req: Request, res: Response, next: NextFunction) {
     const actor = resolveRequestActor(req);
     const writeProtected = adapter.isWriteProtected();
-    const isProduction = process.env.NODE_ENV === 'production';
+    const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
 
     if (actor.authorized && (actor.role === 'owner' || actor.role === 'editor')) {
       (req as AuthenticatedRequest).station2Actor = {
@@ -370,7 +375,7 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
   function requireOwnerAuth(req: Request, res: Response, next: NextFunction) {
     const actor = resolveRequestActor(req);
     const writeProtected = adapter.isWriteProtected();
-    const isProduction = process.env.NODE_ENV === 'production';
+    const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
 
     if (actor.authorized && actor.role === 'owner') {
       (req as AuthenticatedRequest).station2Actor = {
@@ -448,10 +453,24 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
     };
   }
 
+  // The PC executor gets a separately scoped token, never the owner write credential.
+  // No gateway is mounted until the operator configures an existing storage directory.
+  const gatewayDir = process.env.STATION_GATEWAY_STORAGE_DIR?.trim();
+  if (gatewayDir && path.isAbsolute(gatewayDir) && fs.existsSync(gatewayDir) && fs.statSync(gatewayDir).isDirectory()) {
+    const requireGatewayExecutor: import('express').RequestHandler = (req, res, next) => {
+      const match = /^Bearer\s+(.+)$/i.exec(req.get('authorization') ?? '');
+      const verified = productionEngine.verifyScopedToken(match?.[1] ?? '', 'gateway:execute');
+      if (!verified.ok) return res.status(verified.status).json({ ok: false, error: verified.error });
+      if (verified.token.provider !== 'pc_sync_agent') return res.status(403).json({ ok: false, error: 'PC sync agent token required.' });
+      next();
+    };
+    chatgptGatewayRoutes(app, gatewayDir, requireGatewayExecutor);
+  }
+
   // Dedicated Drive write guard: preserves Google Drive OAuth Bearer header while enforcing Station 2 write authorization
   function requireDriveWriteAuth(req: Request, res: Response, next: NextFunction) {
     const writeProtected = adapter.isWriteProtected();
-    const isProduction = process.env.NODE_ENV === 'production';
+    const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
     const stationToken =
       (req.header('x-station2-session') ?? '').trim() ||
       (req.header('x-blackwing-write-token') ?? '').trim();
@@ -2041,14 +2060,18 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
       return res.status(400).json({ error: checked.error });
     }
     let nextState = checked.state;
-    if (actor && actor.role !== 'owner') {
-      const existing = store.read().state;
-      nextState = {
-        ...checked.state,
-        operatorGates: existing.operatorGates,
-        codexReviews: existing.codexReviews,
-      };
-    }
+    const existing = store.read().state;
+    // Approval decisions can only be changed through the owner approval endpoint.
+    const priorGates = new Map(existing.operatorGates.map((gate) => [gate.id, gate]));
+    nextState = {
+      ...checked.state,
+      operatorGates: actor?.role !== 'owner' ? existing.operatorGates : checked.state.operatorGates.map((gate) => ({
+        ...gate,
+        authorized: priorGates.get(gate.id)?.authorized ?? false,
+        authorizedAt: priorGates.get(gate.id)?.authorizedAt ?? null,
+      })),
+      codexReviews: existing.codexReviews,
+    };
     const saved = store.write(nextState, 'local-store');
     return res.json(saved);
   });
@@ -2072,7 +2095,10 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
   // POST /api/blackwing/approvals/:gateId — Record & optionally forward an owner approval gate (Owner-only)
   app.post('/api/blackwing/approvals/:gateId', requireOwnerAuth, async (req, res) => {
     const gateId = String(req.params.gateId || '').trim();
-    const authorized = Boolean((req.body as { authorized?: unknown })?.authorized);
+    const authorized = (req.body as { authorized?: unknown })?.authorized;
+    if (typeof authorized !== 'boolean') {
+      return res.status(400).json({ error: 'authorized must be a boolean.' });
+    }
     if (!/^[a-z0-9-]+$/i.test(gateId)) {
       return res.status(400).json({ error: 'Invalid gateId format.' });
     }
@@ -5488,11 +5514,11 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
       ? body.scopes.filter((s): s is string => typeof s === 'string')
       : ['read:progress', 'write:messages', 'submit:tasks'];
 
+    if (scopes.includes('gateway:execute') && provider !== 'pc_sync_agent') {
+      return res.status(400).json({ ok: false, error: 'Gateway execution requires a dedicated PC sync agent token.' });
+    }
     const { record, plainTokenOnce } = productionEngine.createIntegrationToken({
-      label,
-      provider,
-      scopes,
-      createdBy: actor,
+      label, provider, scopes, createdBy: actor,
     });
     return res.status(201).json({
       ok: true,
@@ -6205,7 +6231,7 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
   return app;
 }
 
-async function startServer() {
+export async function startServer() {
   const app = createCommandCenterApp();
   const httpServer = http.createServer(app);
 
