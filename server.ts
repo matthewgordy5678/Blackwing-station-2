@@ -464,7 +464,7 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
       if (verified.token.provider !== 'pc_sync_agent') return res.status(403).json({ ok: false, error: 'PC sync agent token required.' });
       next();
     };
-    chatgptGatewayRoutes(app, gatewayDir, requireGatewayExecutor);
+    chatgptGatewayRoutes(app, gatewayDir, requireGatewayExecutor, () => aiMeshHub.getSnapshot().emergencyStopped);
   }
 
   // Dedicated Drive write guard: preserves Google Drive OAuth Bearer header while enforcing Station 2 write authorization

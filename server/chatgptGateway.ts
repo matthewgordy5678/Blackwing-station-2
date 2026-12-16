@@ -60,6 +60,7 @@ export async function handleGatewayRpc(
   body: any,
   queue: GatewayQueue,
   timeoutMs: number = gatewayTimeoutMs(),
+  emergencyStopped: () => boolean = () => false,
 ): Promise<RpcResult | null> {
   const id: RpcId = (body && (typeof body.id === 'string' || typeof body.id === 'number')) ? body.id : null;
   const method = typeof body?.method === 'string' ? body.method : '';
@@ -86,6 +87,11 @@ export async function handleGatewayRpc(
           content: [{ type: 'text', text: `Unknown tool: ${name}` }], isError: true,
         } };
       }
+      if (emergencyStopped() && name !== 'nexus_read_inbox' && name !== 'nexus_agent_status') {
+        return { jsonrpc: '2.0', id, result: {
+          content: [{ type: 'text', text: 'Emergency Stop is active. Gateway writes are paused.' }], isError: true,
+        } };
+      }
       const job = queue.enqueue(name, args);
       const done = await queue.waitResult(job.id, timeoutMs);
       if (done.status === 'done') {
@@ -109,7 +115,7 @@ export async function handleGatewayRpc(
   }
 }
 
-export function createGatewayHandler(queue: GatewayQueue): RequestHandler {
+export function createGatewayHandler(queue: GatewayQueue, emergencyStopped: () => boolean): RequestHandler {
   return async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const expected = (process.env.CHATGPT_GATEWAY_TOKEN || '').trim();
@@ -123,7 +129,7 @@ export function createGatewayHandler(queue: GatewayQueue): RequestHandler {
     if (!bearerAccepted(req.get('authorization'), expected)) return res.sendStatus(401);
     if (!req.is('application/json')) return res.sendStatus(415);
     try {
-      const out = await handleGatewayRpc(req.body ?? {}, queue);
+      const out = await handleGatewayRpc(req.body ?? {}, queue, gatewayTimeoutMs(), emergencyStopped);
       if (out === null) return res.sendStatus(202);
       return res.json(out);
     } catch {
@@ -134,9 +140,10 @@ export function createGatewayHandler(queue: GatewayQueue): RequestHandler {
 
 // PC-facing endpoints (outbound poller). requireWriteAuth is the hub's existing
 // write-auth middleware (bearer write token or session), applied by server.ts.
-export function gatewayPcRoutes(app: Express, queue: GatewayQueue, requireWriteAuth: RequestHandler) {
+export function gatewayPcRoutes(app: Express, queue: GatewayQueue, requireWriteAuth: RequestHandler, emergencyStopped: () => boolean) {
   app.get('/api/gateway/jobs', requireWriteAuth, (_req, res) => {
     res.set('Cache-Control', 'no-store');
+    if (emergencyStopped()) return res.status(423).json({ code: 'EMERGENCY_STOP' });
     res.json({ jobs: queue.pending(50) });
   });
   app.post('/api/gateway/jobs/:id/result', requireWriteAuth, (req, res) => {
@@ -148,9 +155,9 @@ export function gatewayPcRoutes(app: Express, queue: GatewayQueue, requireWriteA
   });
 }
 
-export function chatgptGatewayRoutes(app: Express, dataDir: string, requireWriteAuth: RequestHandler): GatewayQueue {
+export function chatgptGatewayRoutes(app: Express, dataDir: string, requireWriteAuth: RequestHandler, emergencyStopped: () => boolean): GatewayQueue {
   const queue = new GatewayQueue(dataDir);
-  app.post('/mcp/chatgpt-gateway', createGatewayHandler(queue));
-  gatewayPcRoutes(app, queue, requireWriteAuth);
+  app.post('/mcp/chatgpt-gateway', createGatewayHandler(queue, emergencyStopped));
+  gatewayPcRoutes(app, queue, requireWriteAuth, emergencyStopped);
   return queue;
 }
