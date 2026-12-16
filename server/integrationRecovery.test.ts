@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { isEligibleWorker, type AiAgentWithStatus } from './aiMeshHub.ts';
 import { GatewayQueue } from './gatewayQueue.ts';
+import { handleGatewayRpc } from './chatgptGateway.ts';
 import { ProductionIntegrationEngine } from './productionIntegrationEngine.ts';
 
 const worker = {
@@ -55,6 +56,21 @@ test('gateway token is scoped to the PC provider and expires', () => {
     assert.equal(engine.verifyScopedToken(plainTokenOnce, 'write:messages').ok, false);
     engine.revokeIntegrationToken(record.id);
     assert.equal(engine.verifyScopedToken(plainTokenOnce, 'gateway:execute').ok, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('emergency stop rejects gateway mutations before enqueue', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'station-stop-test-'));
+  try {
+    const queue = new GatewayQueue(dir);
+    const response = await handleGatewayRpc(
+      { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'nexus_send_message', arguments: {} } },
+      queue, 100, () => true,
+    );
+    assert.equal((response?.result as { isError: boolean }).isError, true);
+    assert.equal(queue.pending().length, 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
