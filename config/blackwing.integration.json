@@ -1,0 +1,16 @@
+{
+  "packageName": "blackwing-blocker-command-center",
+  "targetInstallDir": "C:\\BO7 Kronos\\integrations\\blackwing-blocker-command-center",
+  "nonDestructivePolicy": "Do NOT overwrite existing Blackwing Station 2 files or stock BO7 cod25 files. Stage in integrations/ for Anti review and merge.",
+  "contractStatus": "NEEDS_ANTI_CONFIRMATION",
+  "contractNote": "These upstream route paths are placeholder templates only. Anti must confirm the real Blackwing Station 2 and Nexus API paths and header auth contracts before setting BLACKWING_API_BASE_URL.",
+  "endpoints": {
+    "health": "/api/v1/health",
+    "blockers": "/api/v1/blockers",
+    "nexusAgents": "/api/v1/nexus/agents",
+    "compilerStatus": "/api/v1/compiler/status",
+    "performanceLatest": "/api/v1/performance/latest",
+    "ownerApprovals": "/api/v1/approvals"
+  },
+  "timeoutMs": 4000
+}

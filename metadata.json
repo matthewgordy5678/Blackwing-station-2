@@ -1,0 +1,6 @@
+{
+  "name": "Blackwing Station 2",
+  "description": "Engineering blocker triage, Codex 5 clearance queue, Native BO7 compiler contract tracker, FPS budget simulator, and Kronos technical reference for Blackwing Station 2.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

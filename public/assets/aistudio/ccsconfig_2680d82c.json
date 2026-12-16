@@ -1,0 +1,25 @@
+{
+    "downloadsubconfigs": [
+        {
+            "project": "cod26",
+            "projectDirectory": "cod26",
+            "gvsURL": "https://rex-gvs.prod.demonware.net/v1/public/",
+            "cdnURL": "https://objectstore-publishers-rex.prod.demonware.net/7500/activision/tu4/",
+            "configId": "6d3c54c12ad619c1be6f92052fb92ecc",
+            "ccsRestrict": "29836037_1870",
+            "engineVersion": "13.4",
+            "versionVariable": "#x393553ea9baad8d26",
+            "buildVersionVariable": "#x3ed286eff5d13d99b",
+            "buildVersionFormat": "ccs_version_<cod_version>_<ccs_restrict>",
+            "killswitchVariable": "#x36f9179a4876a1e92",
+            "telemetrySamplingVariable": "#x3b35cbe5d15a9badd",
+            "downloadTimeoutVariable": "#x3655274ace6a8fe07",
+            "downloadConnectTimeoutVariable": "#x35e35998329e6cc7c",
+            "basefilename": "patch_pc",
+            "gvsTimeoutMilliseconds": 3000,
+            "gvsConnectTimeoutMilliseconds": 2000,
+            "fileTimeoutMilliseconds": 20000,
+            "fileConnectTimeoutMilliseconds": 3000
+        }
+    ]
+}

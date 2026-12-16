@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "blackwing-station2-upgrade/1",
+  "appId": "blackwing-station-2",
+  "permanentPrimaryApp": true,
+  "currentVersion": "2.4.0",
+  "primaryPriority": "BO7_ZOMBIES",
+  "rule001PermanentlyActive": true,
+  "additionalSpendUsd": 0,
+  "station1BackwardCompatible": true,
+  "lastTestedAt": "2026-12-15T16:11:13.563Z",
+  "upgradeHistory": [
+    {
+      "id": "upg-2.4.0-baseline",
+      "version": "2.4.0",
+      "previousVersion": "2.3.0",
+      "appliedAt": "2026-12-15T16:11:13.563Z",
+      "contributor": "Google",
+      "title": "Permanent Station 2 Baseline — Evidence Integrity, Cross-Game Engine Adapters & 7-Agent Sync",
+      "summary": "Unified permanent Station 2 architecture with Station 1 rollback compatibility, AST Rule 001 enforcement, verified 8-var env config, cross-game engine adapters, and synchronized Web PWA / Windows / Android targets.",
+      "incrementalModules": [
+        "codex5-security-clearance",
+        "kronos-15-check-f7-7rules",
+        "universal-cod-converter-bw-iaf-1",
+        "bo7-stock-evidence-extractor",
+        "p0-local-integration-orchestrator",
+        "tool-doctor-ast-rule001",
+        "iw6-extinction-readonly-reader",
+        "cross-game-engine-adapters",
+        "nexus-7-agent-mobile-sync"
+      ],
+      "backupSnapshotId": "snap-2.4.0-baseline",
+      "backupChecksumSha256": "97d04373490e0ab948a79864b8ee7b549d19dc0241c19cf1e770a5780796f6f4",
+      "testsPassed": true,
+      "rule001Verified": true,
+      "station1BackwardCompatible": true,
+      "platformTargetsSynced": [
+        "Web PWA",
+        "Windows Desktop",
+        "Android APK"
+      ],
+      "kind": "baseline"
+    }
+  ],
+  "rollbackSnapshots": {
+    "2.4.0": {
+      "snapshotId": "snap-2.4.0-baseline",
+      "version": "2.4.0",
+      "createdAt": "2026-12-15T16:11:13.563Z",
+      "checksumSha256": "97d04373490e0ab948a79864b8ee7b549d19dc0241c19cf1e770a5780796f6f4",
+      "preservedModules": [
+        "codex5-security-clearance",
+        "kronos-15-check-f7-7rules",
+        "universal-cod-converter-bw-iaf-1",
+        "bo7-stock-evidence-extractor",
+        "p0-local-integration-orchestrator",
+        "tool-doctor-ast-rule001",
+        "iw6-extinction-readonly-reader",
+        "cross-game-engine-adapters",
+        "nexus-7-agent-mobile-sync"
+      ]
+    }
+  }
+}

@@ -1,0 +1,557 @@
+--- a/bo7_ff_writer.py
++++ b/bo7_ff_writer.py
+@@ -141,26 +141,120 @@
+ 
+ 
+ def manifest_records(blob):
+-    """FlatBuffers manifest -> [(asset id u64, type hash u32, payload size u32)] in order. The root table's field 0 is the
+-    vector (found through the vtable, not a fixed offset: Claude 6); each record table: field 0 id, 1 type, 2 size."""
+-    def u32(o):
++    """FlatBuffers manifest -> [(asset id u64, type hash u32, payload size u32)] in order.
++
++    Enforces complete FlatBuffers table-boundary validation (root offset, vtable header,
++    vsize/tsize bounds, per-field [4..tsize-width] containment, vector length cap, and
++    duplicate record-table rejection) so malformed or truncated manifests fail closed.
++    """
++    nbytes = len(blob)
++    if nbytes < 8:
++        raise BadZone("manifest blob too short (%d bytes)" % nbytes)
++
++    def span(o, sz, label):
++        if o < 0 or sz < 0 or o + sz > nbytes:
++            raise BadZone("manifest %s out of bounds: offset=%d size=%d blob=%d" % (label, o, sz, nbytes))
++
++    def u32(o, label="u32"):
++        span(o, 4, label)
+         return struct.unpack_from("<I", blob, o)[0]
+ 
+-    def fields(t, n):
+-        vt = t - struct.unpack_from("<i", blob, t)[0]
+-        vsize = struct.unpack_from("<H", blob, vt)[0]
+-        return [struct.unpack_from("<H", blob, vt + 4 + 2 * k)[0] if 4 + 2 * k < vsize else 0 for k in range(n)]
+-    root = u32(0)
+-    f0 = fields(root, 1)[0]
+-    if not f0:
++    def u64(o, label="u64"):
++        span(o, 8, label)
++        return struct.unpack_from("<Q", blob, o)[0]
++
++    def table_meta(t, n, label):
++        span(t, 4, "%s soffset" % label)
++        soff = struct.unpack_from("<i", blob, t)[0]
++        vt = t - soff
++        span(vt, 4, "%s vtable header" % label)
++        vsize, tsize = struct.unpack_from("<HH", blob, vt)
++        if vsize < 4 or (vsize % 2) != 0:
++            raise BadZone("manifest %s invalid vtable size %d" % (label, vsize))
++        if tsize < 4:
++            raise BadZone("manifest %s invalid table size %d" % (label, tsize))
++        span(vt, vsize, "%s vtable" % label)
++        span(t, tsize, "%s table body" % label)
++        offs = [struct.unpack_from("<H", blob, vt + 4 + 2 * k)[0] if 4 + 2 * k < vsize else 0 for k in range(n)]
++        return tsize, offs
++
++    def field_pos(t, tsize, off, width, label):
++        if off == 0:
++            return None
++        if off < 4 or off + width > tsize:
++            raise BadZone("manifest %s field offset %d (width %d) escapes table size %d" % (label, off, width, tsize))
++        pos = t + off
++        span(pos, width, label)
++        return pos
++
++    root = u32(0, "root offset")
++    if root < 4:
++        raise BadZone("manifest root offset %d overlaps header" % root)
++    rtsize, roffs = table_meta(root, 1, "root")
++    f0_pos = field_pos(root, rtsize, roffs[0], 4, "root.f0")
++    if f0_pos is None:
+         raise BadZone("manifest root has no record vector")
+-    v = root + f0 + u32(root + f0)
+-    out = []
+-    for i in range(u32(v)):
+-        t = v + 4 + 4 * i + u32(v + 4 + 4 * i)
+-        fi, ft, fs = fields(t, 3)
+-        out.append((struct.unpack_from("<Q", blob, t + fi)[0] if fi else 0, u32(t + ft) if ft else 0, u32(t + fs) if fs else 0))
++    v = f0_pos + u32(f0_pos, "vector rel offset")
++    if v < 4:
++        raise BadZone("manifest vector offset %d invalid" % v)
++    count = u32(v, "vector count")
++    max_possible = (nbytes - (v + 4)) // 4
++    if count > max_possible:
++        raise BadZone("manifest record count %d exceeds vector bounds (%d)" % (count, max_possible))
++    out, seen_tables = [], set()
++    for i in range(count):
++        slot = v + 4 + 4 * i
++        t = slot + u32(slot, "record[%d] offset" % i)
++        if t < 4 or t in seen_tables:
++            raise BadZone("manifest record[%d] table offset %d invalid or duplicate" % (i, t))
++        seen_tables.add(t)
++        tsize, (fi, ft, fs) = table_meta(t, 3, "record[%d]" % i)
++        pi = field_pos(t, tsize, fi, 8, "record[%d].asset_id" % i)
++        pt = field_pos(t, tsize, ft, 4, "record[%d].type_hash" % i)
++        ps = field_pos(t, tsize, fs, 4, "record[%d].payload_size" % i)
++        out.append((u64(pi, "asset_id") if pi is not None else 0,
++                    u32(pt, "type_hash") if pt is not None else 0,
++                    u32(ps, "payload_size") if ps is not None else 0))
+     return out
++
++
++def validate_manifest_against_raw(raw, blob, strict_types=False):
++    """Validate manifest asset IDs, record ordering, payload boundaries, and type hashes against `raw`.
++
++    Raises BadZone on any structural mismatch, out-of-order/corrupted asset ID header,
++    duplicate (asset_id, type_hash) entry, zero/unknown type hash, or boundary mismatch.
++    """
++    a = assets(raw, blob)
++    if not a["ends_exactly"]:
++        raise BadZone("manifest payload boundaries do not end exactly at raw stream end (%d bytes)" % len(raw))
++    names = asset_types()
++    enforce_known = bool(strict_types and names)
++    seen = set()
++    cursor = a["prefix"]
++    for idx, row in enumerate(a["assets"]):
++        off, sz = row["offset"], row["size"]
++        if off != cursor or off < 0 or sz < 0 or off + sz > len(raw):
++            raise BadZone("manifest record[%d] boundary [%d..%d) invalid for raw length %d" % (idx, off, off + sz, len(raw)))
++        cursor += sz
++        th = int(row["type_hash"], 16)
++        aid = int(row["id"], 16)
++        if th == 0:
++            raise BadZone("manifest record[%d] has zero type_hash" % idx)
++        if enforce_known and th not in names:
++            raise BadZone("manifest record[%d] has unknown type_hash 0x%08x" % (idx, th))
++        key = (aid, th)
++        if key in seen:
++            raise BadZone("manifest record[%d] duplicates (asset_id=0x%016x, type_hash=0x%08x)" % (idx, aid, th))
++        seen.add(key)
++        if sz < 8:
++            if aid != 0:
++                raise BadZone("manifest record[%d] payload size %d too short for u64 asset_id 0x%016x" % (idx, sz, aid))
++        elif not row["id_ok"]:
++            actual = struct.unpack_from("<Q", raw, off)[0]
++            raise BadZone("manifest record[%d] ordering/id mismatch at offset %d: expected 0x%016x, raw has 0x%016x" % (idx, off, aid, actual))
++    if cursor != len(raw):
++        raise BadZone("manifest payload cursor %d != raw stream length %d" % (cursor, len(raw)))
++    return a
+ 
+ 
+ def assets(raw, blob):
+@@ -374,7 +468,8 @@
+     nm = name.encode("ascii")
+     if not nm or len(nm) >= FS_NAME[1] or b"." in nm:
+         raise BadZone("zone name must be 1..63 ascii characters without a dot")
+-    if blob_size(tafa_ents) != len(blob):
++    has_tafa_blob = any(e == TAFA_BLOB for e, _d in tafa_ents)
++    if bool(blob) != has_tafa_blob:
+         raise BadZone("blob %d bytes, TAFA says %d" % (len(blob), blob_size(tafa_ents)))
+     tafa_ents = with_manifest_entry(tafa_ents, blob)     # 422: size + XXH3_64 checksum, stock form (needs xxhash when blob)
+     if len(signature) != 256:
+@@ -429,16 +524,19 @@
+     return bytes(out)
+ 
+ 
+-def rebuild(b, name, raw=None, oodle=None, fp_bytes=None, compress=None):
+-    """b = a zone file; -> new container bytes for zone `name` (its own raw, the .fp-patched raw, or `raw`)."""
++def rebuild(b, name, raw=None, oodle=None, fp_bytes=None, compress=None, blob=None, strict_types=False):
++    """b = a zone file; -> new container bytes for zone `name` (its own raw, the .fp-patched raw, or `raw`, with optional rebuilt manifest `blob`)."""
+     p = parse(b)
+     if fp_bytes:
+-        raw0, hdr, ents, blob = patched(b, p, fp_bytes, oodle)
++        raw0, hdr, ents, base_blob = patched(b, p, fp_bytes, oodle)
+     else:
+-        raw0, hdr, ents, blob = None, bytes(b[:0xE0]), p["tafa"], p["blob"]
++        raw0, hdr, ents, base_blob = None, bytes(b[:0xE0]), p["tafa"], p["blob"]
+     if raw is None:
+         raw = raw0 if raw0 is not None else raw_of(b, p, oodle)
+-    return write(raw, name, hdr, ents, p["signature"], blob, b[p["fs_at"]:p["fs_at"] + CHUNK],
++    use_blob = base_blob if blob is None else blob
++    if use_blob and (blob is not None or raw0 is None):
++        validate_manifest_against_raw(raw, use_blob, strict_types=strict_types)
++    return write(raw, name, hdr, ents, p["signature"], use_blob, b[p["fs_at"]:p["fs_at"] + CHUNK],
+                  compress=compress, oodle=oodle)
+ 
+ 
+@@ -456,6 +554,8 @@
+                    help="repack: 1 = stored (default, no dependency), 6 = Kraken through --oodle, as stock zones use")
+     a.add_argument("--patch")
+     a.add_argument("--raw", help="replacement raw zone (as bo7_ff_reader decompress writes it)")
++    a.add_argument("--manifest", help="replacement 0x7337dacf FlatBuffers manifest blob (from bw_bo7_manifest_codec.py)")
++    a.add_argument("--force", action="store_true", help="repack: allow atomic replacement of an existing --out ONLY after full verification succeeds")
+     o = a.parse_args(argv)
+     if o.cmd == "manifest":
+         return manifest_cli(o.ff, o.json)
+@@ -499,17 +599,34 @@
+         return 0 if same else 2
+     if not (o.name and o.out):
+         sys.exit("repack needs --name and --out")
+-    if os.path.exists(o.out):
+-        sys.exit("%s exists: refusing to overwrite" % o.out)
++    if os.path.exists(o.out) and not o.force:
++        sys.exit("%s exists: refusing to overwrite (pass --force for verified atomic replace)" % o.out)
+     fp = open(o.patch, "rb").read() if o.patch else None
+     raw = open(o.raw, "rb").read() if o.raw else None
++    manifest_blob = open(o.manifest, "rb").read() if o.manifest else None
+     nb = rebuild(b, o.name, raw=raw, oodle=o.oodle, fp_bytes=fp,
+-                 compress=(int(o.compress) if o.compress else None))
+-    with open(o.out, "wb") as f:
+-        f.write(nb)
++                 compress=(int(o.compress) if o.compress else None), blob=manifest_blob)
+     c, facts = verify(nb)
+-    print(json.dumps({"out": o.out, "bytes": len(nb), "checks": c, "all_ok": all(c.values()), **facts}, indent=1))
+-    return 0 if all(c.values()) else 2
++    if not all(c.values()):
++        print(json.dumps({"out": o.out, "replaced": False, "bytes": len(nb), "checks": c, "all_ok": False, **facts}, indent=1))
++        return 2
++    tmp_out = "%s.%d.tmp" % (o.out, os.getpid())
++    try:
++        with open(tmp_out, "wb") as f:
++            f.write(nb)
++            f.flush()
++            os.fsync(f.fileno())
++        staged_bytes = open(tmp_out, "rb").read()
++        c_disk, facts_disk = verify(staged_bytes)
++        if not all(c_disk.values()):
++            raise BadZone("staged output failed post-write verification; destination preserved untouched")
++        os.replace(tmp_out, o.out)
++    except BaseException:
++        if os.path.exists(tmp_out):
++            os.unlink(tmp_out)
++        raise
++    print(json.dumps({"out": o.out, "replaced": True, "bytes": len(nb), "checks": c_disk, "all_ok": True, **facts_disk}, indent=1))
++    return 0
+ 
+ 
+ def manifest_cli(paths, as_json=False):
+
+--- a/bw_bo7_manifest_codec.py
++++ b/bw_bo7_manifest_codec.py
+@@ -33,39 +33,93 @@
+ 
+ 
+ def parse_manifest_full(blob: bytes) -> ParsedManifest:
+-    """Decode all verified ROOT and RECORD fields from a 0x7337dacf FlatBuffers blob."""
+-    if len(blob) < 8:
++    """Decode all verified ROOT and RECORD fields from a 0x7337dacf FlatBuffers blob.
++
++    Enforces complete FlatBuffers table-boundary validation (root offset, vtable header,
++    vsize/tsize containment, per-field [4..tsize-width] checks, vector count bounds, and
++    duplicate record-table rejection).
++    """
++    nbytes = len(blob)
++    if nbytes < 8:
+         raise ValueError("Manifest blob too short")
+ 
+-    def u32(o: int) -> int:
++    def check_span(o: int, size: int, label: str) -> None:
++        if o < 0 or size < 0 or o + size > nbytes:
++            raise ValueError(f"Manifest {label} out of bounds: offset={o}, size={size}, blob={nbytes}")
++
++    def u32(o: int, label: str = "u32") -> int:
++        check_span(o, 4, label)
+         return struct.unpack_from("<I", blob, o)[0]
+ 
+-    def table_fields(t: int) -> List[int]:
++    def u64(o: int, label: str = "u64") -> int:
++        check_span(o, 8, label)
++        return struct.unpack_from("<Q", blob, o)[0]
++
++    def table_meta(t: int, label: str) -> tuple[int, List[int]]:
++        check_span(t, 4, f"{label} soffset")
+         vt = t - struct.unpack_from("<i", blob, t)[0]
+-        vsize = struct.unpack_from("<H", blob, vt)[0]
+-        n = max(0, (vsize - 4) // 2)
+-        return [struct.unpack_from("<H", blob, vt + 4 + 2 * k)[0] for k in range(n)]
+-
+-    root = u32(0)
+-    roffs = table_fields(root)
+-    if not roffs or not roffs[0]:
++        check_span(vt, 4, f"{label} vtable header")
++        vsize, tsize = struct.unpack_from("<HH", blob, vt)
++        if vsize < 4 or (vsize % 2) != 0:
++            raise ValueError(f"Manifest {label} vtable size invalid: {vsize}")
++        if tsize < 4:
++            raise ValueError(f"Manifest {label} table size invalid: {tsize}")
++        check_span(vt, vsize, f"{label} vtable")
++        check_span(t, tsize, f"{label} table body")
++        n = (vsize - 4) // 2
++        return tsize, [struct.unpack_from("<H", blob, vt + 4 + 2 * k)[0] for k in range(n)]
++
++    def field_pos(t: int, tsize: int, offs: List[int], idx: int, width: int, label: str) -> Optional[int]:
++        if idx >= len(offs) or offs[idx] == 0:
++            return None
++        off = offs[idx]
++        if off < 4 or off + width > tsize:
++            raise ValueError(f"Manifest {label} field offset {off} (width {width}) escapes table size {tsize}")
++        pos = t + off
++        check_span(pos, width, label)
++        return pos
++
++    root = u32(0, "root offset")
++    if root < 4:
++        raise ValueError(f"Manifest root offset {root} overlaps header")
++    rtsize, roffs = table_meta(root, "root")
++    f0_pos = field_pos(root, rtsize, roffs, 0, 4, "root.f0")
++    if f0_pos is None:
+         raise ValueError("Manifest root table missing field 0 (record vector)")
+ 
+-    root_f1 = u32(root + roffs[1]) if len(roffs) > 1 and roffs[1] else 0
+-    root_f3 = u32(root + roffs[3]) if len(roffs) > 3 and roffs[3] else 0
+-    root_f4 = u32(root + roffs[4]) if len(roffs) > 4 and roffs[4] else 0
+-
+-    vec = root + roffs[0] + u32(root + roffs[0])
+-    count = u32(vec)
++    p_f1 = field_pos(root, rtsize, roffs, 1, 4, "root.f1")
++    p_f3 = field_pos(root, rtsize, roffs, 3, 4, "root.f3")
++    p_f4 = field_pos(root, rtsize, roffs, 4, 4, "root.f4")
++    root_f1 = u32(p_f1, "root.f1") if p_f1 is not None else 0
++    root_f3 = u32(p_f3, "root.f3") if p_f3 is not None else 0
++    root_f4 = u32(p_f4, "root.f4") if p_f4 is not None else 0
++
++    vec = f0_pos + u32(f0_pos, "vector rel offset")
++    if vec < 4:
++        raise ValueError(f"Manifest vector offset {vec} invalid")
++    count = u32(vec, "vector count")
++    max_possible = (nbytes - (vec + 4)) // 4
++    if count > max_possible:
++        raise ValueError(f"Manifest record count {count} exceeds vector bounds ({max_possible})")
+     records: List[ManifestRecord] = []
++    seen_tables: set[int] = set()
+     for i in range(count):
+-        t = vec + 4 + 4 * i + u32(vec + 4 + 4 * i)
+-        fo = table_fields(t)
+-        aid = struct.unpack_from("<Q", blob, t + fo[0])[0] if len(fo) > 0 and fo[0] else 0
+-        th = u32(t + fo[1]) if len(fo) > 1 and fo[1] else 0
+-        sz = u32(t + fo[2]) if len(fo) > 2 and fo[2] else 0
+-        f3 = blob[t + fo[3]] if len(fo) > 3 and fo[3] else 0
+-        f5 = u32(t + fo[5]) if len(fo) > 5 and fo[5] else 0
++        slot = vec + 4 + 4 * i
++        t = slot + u32(slot, f"record[{i}] offset")
++        if t < 4 or t in seen_tables:
++            raise ValueError(f"Manifest record[{i}] table offset {t} invalid or duplicate")
++        seen_tables.add(t)
++        tsize, fo = table_meta(t, f"record[{i}]")
++        p_aid = field_pos(t, tsize, fo, 0, 8, f"record[{i}].asset_id")
++        p_th = field_pos(t, tsize, fo, 1, 4, f"record[{i}].type_hash")
++        p_sz = field_pos(t, tsize, fo, 2, 4, f"record[{i}].payload_size")
++        p_f3r = field_pos(t, tsize, fo, 3, 1, f"record[{i}].f3_flag")
++        p_f5 = field_pos(t, tsize, fo, 5, 4, f"record[{i}].f5_val")
++        aid = u64(p_aid, "asset_id") if p_aid is not None else 0
++        th = u32(p_th, "type_hash") if p_th is not None else 0
++        sz = u32(p_sz, "payload_size") if p_sz is not None else 0
++        f3 = blob[p_f3r] if p_f3r is not None else 0
++        f5 = u32(p_f5, "f5_val") if p_f5 is not None else 0
+         records.append(ManifestRecord(aid, th, sz, f3, f5))
+ 
+     return ParsedManifest(
+@@ -76,6 +130,70 @@
+     )
+ 
+ 
++def validate_manifest_against_stream(
++    blob: bytes,
++    raw: bytes,
++    known_type_hashes: Optional[set[int]] = None,
++) -> Dict[str, Any]:
++    """Cross-validate a FlatBuffers manifest blob against a raw zone stream.
++
++    Checks table boundaries, ROOT.f1 flagged count parity, payload boundaries,
++    record ordering, leading u64 asset_id match per payload, duplicate (id, type),
++    and type_hash validity (against known_type_hashes when supplied).
++    """
++    errors: List[str] = []
++    try:
++        parsed = parse_manifest_full(blob)
++    except ValueError as exc:
++        return {"ok": False, "errors": [str(exc)], "record_count": 0, "prefix": None}
++
++    expected_f1 = sum(1 for r in parsed.records if r.f3_flag != 0)
++    if parsed.root_f1_flagged_count != expected_f1:
++        errors.append(f"ROOT.f1={parsed.root_f1_flagged_count} disagrees with f3!=0 count {expected_f1}")
++
++    total_payload = sum(r.payload_size for r in parsed.records)
++    prefix = len(raw) - total_payload
++    if prefix < 0:
++        errors.append(f"Manifest payload total {total_payload} exceeds raw stream length {len(raw)}")
++        return {"ok": False, "errors": errors, "record_count": len(parsed.records), "prefix": prefix}
++
++    seen: set[tuple[int, int]] = set()
++    off = prefix
++    for idx, r in enumerate(parsed.records):
++        if r.f3_flag not in (0, 1):
++            errors.append(f"record[{idx}]: f3_flag={r.f3_flag} is not 0 or 1")
++        if r.type_hash == 0:
++            errors.append(f"record[{idx}]: type_hash is zero")
++        elif known_type_hashes is not None and r.type_hash not in known_type_hashes:
++            errors.append(f"record[{idx}]: unknown type_hash 0x{r.type_hash:08x}")
++        key = (r.asset_id, r.type_hash)
++        if key in seen:
++            errors.append(f"record[{idx}]: duplicate (asset_id=0x{r.asset_id:016x}, type_hash=0x{r.type_hash:08x})")
++        seen.add(key)
++        if off + r.payload_size > len(raw):
++            errors.append(f"record[{idx}]: payload [{off}..{off + r.payload_size}) exceeds raw length {len(raw)}")
++            break
++        if r.payload_size < 8:
++            if r.asset_id != 0:
++                errors.append(f"record[{idx}]: payload size {r.payload_size} < 8 for non-zero asset_id 0x{r.asset_id:016x}")
++        else:
++            actual_id = struct.unpack_from("<Q", raw, off)[0]
++            if actual_id != r.asset_id:
++                errors.append(f"record[{idx}]: ordering/id mismatch at offset {off}: expected 0x{r.asset_id:016x}, raw has 0x{actual_id:016x}")
++        off += r.payload_size
++
++    if off != len(raw):
++        errors.append(f"Manifest payloads end at {off}, expected raw length {len(raw)}")
++
++    return {
++        "ok": len(errors) == 0,
++        "errors": errors,
++        "record_count": len(parsed.records),
++        "flagged_count": expected_f1,
++        "prefix": prefix,
++    }
++
++
+ def build_manifest_blob(
+     records: List[ManifestRecord],
+     root_f3: int = 16,
+@@ -85,9 +203,20 @@
+ 
+     Automatically synchronizes ROOT.f1 with the exact count of records where f3_flag != 0.
+     """
++    for name, val in (("root_f3", root_f3), ("root_f4", root_f4)):
++        if type(val) is not int or not (0 <= val <= 0xFFFFFFFF):
++            raise ValueError(f"{name} must be u32 int, got {val!r}")
+     for r in records:
++        if type(r.asset_id) is not int or not (0 <= r.asset_id <= 0xFFFFFFFFFFFFFFFF):
++            raise ValueError(f"ManifestRecord.asset_id must be u64 int, got {r.asset_id!r}")
++        if type(r.type_hash) is not int or not (0 <= r.type_hash <= 0xFFFFFFFF):
++            raise ValueError(f"ManifestRecord.type_hash must be u32 int, got {r.type_hash!r}")
++        if type(r.payload_size) is not int or not (0 <= r.payload_size <= 0xFFFFFFFF):
++            raise ValueError(f"ManifestRecord.payload_size must be u32 int, got {r.payload_size!r}")
+         if type(r.f3_flag) is not int or r.f3_flag not in (0, 1):
+             raise ValueError(f"ManifestRecord.f3_flag must be 0 or 1, got {r.f3_flag!r}")
++        if type(r.f5_val) is not int or not (0 <= r.f5_val <= 0xFFFFFFFF):
++            raise ValueError(f"ManifestRecord.f5_val must be u32 int, got {r.f5_val!r}")
+     flagged_count = sum(1 for r in records if r.f3_flag == 1)
+ 
+     # Layout (forward-offset FlatBuffers, 4-byte aligned):
+
+--- a/bw_cast_contract_validator.py
++++ b/bw_cast_contract_validator.py
+@@ -67,30 +67,30 @@
+     verts = 0
+     bounds_min: Optional[List[float]] = None
+     bounds_max: Optional[List[float]] = None
+-    for i, p in enumerate(positions):
+-        if not (isinstance(p, (list, tuple)) and len(p) == 3
+-                and all(isinstance(c, (int, float)) and not isinstance(c, bool)
+-                        and math.isfinite(float(c)) for c in p)):
+-            errors.append(f"{label}: position[{i}] is not a finite [x, y, z] triple")
+-            continue
+-        verts += 1
+-        xyz = [float(c) for c in p]
+-        if bounds_min is None:
+-            bounds_min, bounds_max = list(xyz), list(xyz)
+-        else:
+-            for a in range(3):
+-                bounds_min[a] = min(bounds_min[a], xyz[a])   # type: ignore[index]
+-                bounds_max[a] = max(bounds_max[a], xyz[a])   # type: ignore[index]
+-    # positions may be a flat [x,y,z,x,y,z,...] buffer in some readers; reject loudly
+-    if positions and isinstance(positions[0], (int, float)):
++    # positions may be a flat [x,y,z,x,y,z,...] buffer in some readers; reject loudly before per-element scan
++    if positions and isinstance(positions[0], (int, float)) and not isinstance(positions[0], bool):
+         errors.append(f"{label}: positions is a flat buffer, expected grouped [x, y, z] triples")
+-        verts = 0
++    else:
++        for i, p in enumerate(positions):
++            if not (isinstance(p, (list, tuple)) and len(p) == 3
++                    and all(isinstance(c, (int, float)) and not isinstance(c, bool)
++                            and math.isfinite(float(c)) for c in p)):
++                errors.append(f"{label}: position[{i}] is not a finite [x, y, z] triple")
++                continue
++            verts += 1
++            xyz = [float(c) for c in p]
++            if bounds_min is None:
++                bounds_min, bounds_max = list(xyz), list(xyz)
++            else:
++                for a in range(3):
++                    bounds_min[a] = min(bounds_min[a], xyz[a])   # type: ignore[index]
++                    bounds_max[a] = max(bounds_max[a], xyz[a])   # type: ignore[index]
+     faces = 0
+     if len(indices) % 3 != 0:
+         errors.append(f"{label}: index count {len(indices)} is not a multiple of 3")
+     else:
+-        faces = len(indices) // 3
+-        bad = [i for i in indices if not _is_int(i) or i < 0 or (verts and i >= verts)]
++        bad = [i for i in indices if not _is_int(i) or i < 0 or i >= verts]
++        faces = 0 if verts == 0 else len(indices) // 3
+         if bad:
+             errors.append(f"{label}: {len(bad)} index value(s) out of range [0, {verts}): {bad[:5]}")
+     return {"name": name, "verts": verts, "faces": faces,
+@@ -118,27 +118,34 @@
+         errors.append("output_meshes: no geometry records supplied")
+         output_meshes = []
+ 
+-    def index(meshes: Sequence[Any], side: str) -> Dict[str, Dict[str, Any]]:
++    def index(meshes: Sequence[Any], side: str) -> tuple[Dict[str, Dict[str, Any]], List[Dict[str, Any]]]:
+         out: Dict[str, Dict[str, Any]] = {}
++        all_recs: List[Dict[str, Any]] = []
+         for m in meshes:
+             r = recompute_mesh_geometry(m if isinstance(m, dict) else {})
+             errors.extend(r["errors"])
++            all_recs.append(r)
+             nm = r["name"]
+             if not isinstance(nm, str) or not nm:
+                 errors.append(f"{side}: mesh without a name cannot be paired")
+                 continue
+             if nm in out:
+                 errors.append(f"{side}: duplicate mesh name {nm!r}")
+-            out[nm] = r
+-        return out
+-
+-    src = index(source_meshes, "source")
+-    dst = index(output_meshes, "output")
++            else:
++                out[nm] = r
++        return out, all_recs
++
++    src, src_all = index(source_meshes, "source")
++    dst, dst_all = index(output_meshes, "output")
+     for nm in sorted(set(src) - set(dst)):
+         errors.append(f"silent asset loss: source mesh {nm!r} has no output mesh")
+     for nm in sorted(set(dst) - set(src)):
+         errors.append(f"output mesh {nm!r} has no source counterpart (unpaired geometry)")
+-    tol = float(bounds_tolerance)
++    if not isinstance(bounds_tolerance, (int, float)) or isinstance(bounds_tolerance, bool) or not math.isfinite(float(bounds_tolerance)) or float(bounds_tolerance) < 0:
++        errors.append("bounds_tolerance must be a finite non-negative number")
++        tol = 0.0
++    else:
++        tol = float(bounds_tolerance)
+     for nm in sorted(set(src) & set(dst)):
+         s, d = src[nm], dst[nm]
+         if s["verts"] != d["verts"]:
+@@ -154,9 +161,9 @@
+                                   f"output {d['bounds_min']}..{d['bounds_max']})")
+                     break
+     return {"ok": len(errors) == 0, "validator": VALIDATOR_ID, "errors": errors,
+-            "recomputed": {"source": _totals(src.values()),
+-                           "output": _totals(dst.values())},
+-            "checked_meshes": len(dst)}
++            "recomputed": {"source": _totals(src_all),
++                           "output": _totals(dst_all)},
++            "checked_meshes": len(dst_all)}
+ 
+ 
+ def validate_cast_conversion_manifest(manifest: Dict[str, Any]) -> Dict[str, Any]:
+@@ -186,8 +193,8 @@
+         errors.append(f"Unresolved material dependencies ({len(missing_mats)}): {missing_mats[:5]}")
+ 
+     tol = manifest.get("bounds_tolerance", 0.0)
+-    if not isinstance(tol, (int, float)) or isinstance(tol, bool) or float(tol) < 0:
+-        errors.append("bounds_tolerance must be a non-negative number")
++    if not isinstance(tol, (int, float)) or isinstance(tol, bool) or not math.isfinite(float(tol)) or float(tol) < 0:
++        errors.append("bounds_tolerance must be a finite non-negative number")
+         tol = 0.0
+ 
+     geo = validate_geometry_recompute(manifest.get("source_meshes"),

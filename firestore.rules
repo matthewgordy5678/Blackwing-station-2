@@ -1,0 +1,724 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSemver(v) {
+      return v is string && v.size() >= 3 && v.size() <= 32 && v.matches('^[0-9]+\\.[0-9]+\\.[0-9]+$');
+    }
+
+    function isValidSnapshotId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-\\.]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        (request.auth.token.email == 'matthewgordy5678@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(ownerUid) {
+      return isVerifiedUser() && request.auth.uid == ownerUid && isAdmin();
+    }
+
+    function parentWorkspaceExists(ownerUid) {
+      return exists(/databases/$(database)/documents/station2/$(ownerUid));
+    }
+
+    // Validation Blueprints (verbatim synchronized with firebase-blueprint.json)
+    function isValidStation2Profile(data, ownerUid) {
+      return data.keys().hasAll([
+        'ownerId',
+        'currentVersion',
+        'hostedVersion',
+        'theme',
+        'autoApproveSafeOffline',
+        'notifyOwnerDecisions',
+        'suspendInBackground',
+        'ruleSelections',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId',
+        'currentVersion',
+        'hostedVersion',
+        'theme',
+        'autoApproveSafeOffline',
+        'notifyOwnerDecisions',
+        'suspendInBackground',
+        'ruleSelections',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.ownerId == ownerUid &&
+      data.ownerId == request.auth.uid &&
+      isValidSemver(data.currentVersion) &&
+      isValidSemver(data.hostedVersion) &&
+      data.theme is string && data.theme in ['dark', 'light'] &&
+      data.autoApproveSafeOffline is bool &&
+      data.notifyOwnerDecisions is bool &&
+      data.suspendInBackground is bool &&
+      data.ruleSelections is map &&
+      data.ruleSelections.size() <= 32 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStation2Blocker(data, ownerUid, blockerId) {
+      return data.keys().hasAll([
+        'ownerId',
+        'blockerId',
+        'title',
+        'priority',
+        'status',
+        'ownerAgent',
+        'notes',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId',
+        'blockerId',
+        'title',
+        'priority',
+        'status',
+        'ownerAgent',
+        'notes',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.ownerId == ownerUid &&
+      data.ownerId == request.auth.uid &&
+      isValidId(data.blockerId) &&
+      data.blockerId == blockerId &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+      data.priority is string && data.priority in ['Critical', 'High', 'Medium'] &&
+      data.status is string && data.status in ['Blocked', 'In Progress', 'In Review', 'Cleared'] &&
+      data.ownerAgent is string && data.ownerAgent.size() >= 1 && data.ownerAgent.size() <= 80 &&
+      data.notes is string && data.notes.size() <= 2000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStation2Approval(data, ownerUid, gateId) {
+      return data.keys().hasAll([
+        'ownerId',
+        'gateId',
+        'label',
+        'authorized',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId',
+        'gateId',
+        'label',
+        'authorized',
+        'authorizedAt',
+        'revokedAt',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.ownerId == ownerUid &&
+      data.ownerId == request.auth.uid &&
+      isValidId(data.gateId) &&
+      data.gateId == gateId &&
+      data.label is string && data.label.size() >= 1 && data.label.size() <= 200 &&
+      data.authorized is bool &&
+      (!('authorizedAt' in data) || data.authorizedAt == null || (data.authorizedAt is string && data.authorizedAt.size() <= 64)) &&
+      (!('revokedAt' in data) || data.revokedAt == null || (data.revokedAt is string && data.revokedAt.size() <= 64)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStation2AgentMessage(data, ownerUid) {
+      return data.keys().hasAll([
+        'ownerId',
+        'senderAgent',
+        'targetAgent',
+        'kind',
+        'title',
+        'summary',
+        'deliveryStatus',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId',
+        'senderAgent',
+        'targetAgent',
+        'kind',
+        'title',
+        'summary',
+        'deliveryStatus',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.ownerId == ownerUid &&
+      data.ownerId == request.auth.uid &&
+      data.senderAgent is string && data.senderAgent.size() >= 1 && data.senderAgent.size() <= 80 &&
+      data.targetAgent is string && data.targetAgent.size() >= 1 && data.targetAgent.size() <= 80 &&
+      data.kind is string && data.kind in ['patch-handoff', 'blocker-report', 'regression-result', 'owner-decision', 'status-sync'] &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+      data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 2000 &&
+      data.deliveryStatus is string && data.deliveryStatus in ['queued-offline', 'delivered', 'retry-scheduled'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStation2HistoryEntry(data, ownerUid) {
+      return data.keys().hasAll([
+        'ownerId',
+        'version',
+        'previousVersion',
+        'contributor',
+        'title',
+        'summary',
+        'kind',
+        'backupSnapshotId',
+        'testsPassed',
+        'rule001Verified',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId',
+        'version',
+        'previousVersion',
+        'contributor',
+        'title',
+        'summary',
+        'kind',
+        'backupSnapshotId',
+        'testsPassed',
+        'rule001Verified',
+        'createdAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.ownerId == ownerUid &&
+      data.ownerId == request.auth.uid &&
+      isValidSemver(data.version) &&
+      isValidSemver(data.previousVersion) &&
+      data.contributor is string && data.contributor in ['Anti', 'Codex', 'DeepSeek', 'Game Dev', 'Kilo', 'Muse', 'Google'] &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+      data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1000 &&
+      data.kind is string && data.kind in ['baseline', 'incremental_upgrade', 'rollback', 'deployment'] &&
+      isValidSnapshotId(data.backupSnapshotId) &&
+      data.testsPassed is bool &&
+      data.rule001Verified is bool &&
+      data.createdAt is timestamp;
+    }
+
+    // Admin registry is strictly read-only for the authenticated owner; never client-writable
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list, create, update, delete: if false;
+    }
+
+    // Owner-scoped Blackwing Station 2 persistent workspace
+    match /station2/{ownerUid} {
+      allow get: if isValidId(ownerUid) && isOwner(ownerUid);
+      allow list: if false;
+      allow create: if isValidId(ownerUid) &&
+        isValidStation2Profile(incoming(), ownerUid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isOwner(ownerUid);
+      allow update: if isValidId(ownerUid) &&
+        isValidStation2Profile(incoming(), ownerUid) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'currentVersion',
+          'hostedVersion',
+          'theme',
+          'autoApproveSafeOffline',
+          'notifyOwnerDecisions',
+          'suspendInBackground',
+          'ruleSelections',
+          'updatedAt'
+        ]) &&
+        isOwner(ownerUid);
+      allow delete: if false;
+
+      // Persistent Blocker Progress
+      match /blockers/{blockerId} {
+        allow get: if isValidId(ownerUid) && isValidId(blockerId) && isOwner(ownerUid) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isValidId(ownerUid) && isOwner(ownerUid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerUid) &&
+          isValidId(blockerId) &&
+          isValidStation2Blocker(incoming(), ownerUid, blockerId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwner(ownerUid) &&
+          parentWorkspaceExists(ownerUid);
+        allow update: if isValidId(ownerUid) &&
+          isValidId(blockerId) &&
+          isValidStation2Blocker(incoming(), ownerUid, blockerId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().blockerId == existing().blockerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'priority',
+            'status',
+            'ownerAgent',
+            'notes',
+            'updatedAt'
+          ]) &&
+          isOwner(ownerUid) &&
+          parentWorkspaceExists(ownerUid);
+        allow delete: if false;
+      }
+
+      // Remote Owner Approval Gates
+      match /approvals/{gateId} {
+        allow get: if isValidId(ownerUid) && isValidId(gateId) && isOwner(ownerUid) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isValidId(ownerUid) && isOwner(ownerUid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerUid) &&
+          isValidId(gateId) &&
+          isValidStation2Approval(incoming(), ownerUid, gateId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwner(ownerUid) &&
+          parentWorkspaceExists(ownerUid);
+        allow update: if isValidId(ownerUid) &&
+          isValidId(gateId) &&
+          isValidStation2Approval(incoming(), ownerUid, gateId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().gateId == existing().gateId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'label',
+            'authorized',
+            'authorizedAt',
+            'revokedAt',
+            'updatedAt'
+          ]) &&
+          isOwner(ownerUid) &&
+          parentWorkspaceExists(ownerUid);
+        allow delete: if false;
+      }
+
+      // Persistent Agent Messages & Nexus Outbox
+      match /agentMessages/{messageId} {
+        allow get: if isValidId(ownerUid) && isValidId(messageId) && isOwner(ownerUid) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isValidId(ownerUid) && isOwner(ownerUid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerUid) &&
+          isValidId(messageId) &&
+          isValidStation2AgentMessage(incoming(), ownerUid) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwner(ownerUid) &&
+          parentWorkspaceExists(ownerUid);
+        allow update: if isValidId(ownerUid) &&
+          isValidId(messageId) &&
+          isValidStation2AgentMessage(incoming(), ownerUid) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'deliveryStatus',
+            'summary',
+            'updatedAt'
+          ]) &&
+          isOwner(ownerUid) &&
+          parentWorkspaceExists(ownerUid);
+        allow delete: if false;
+      }
+
+      // Append-Only Upgrade, Deployment & Rollback Audit History
+      match /projectHistory/{entryId} {
+        allow get: if isValidId(ownerUid) && isValidId(entryId) && isOwner(ownerUid) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isValidId(ownerUid) && isOwner(ownerUid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerUid) &&
+          isValidId(entryId) &&
+          isValidStation2HistoryEntry(incoming(), ownerUid) &&
+          incoming().createdAt == request.time &&
+          isOwner(ownerUid) &&
+          parentWorkspaceExists(ownerUid);
+        allow update, delete: if false;
+      }
+    }
+
+    // ── Owner-Controlled Collaborator Access & Shared Hub Sync ──────────────
+
+    function isValidEmailId(id) {
+      return id is string &&
+        id.size() >= 5 &&
+        id.size() <= 160 &&
+        id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function hasCollaboratorGrant() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/station2Access/$(request.auth.token.email.lower()));
+    }
+
+    function collaboratorGrant() {
+      return get(/databases/$(database)/documents/station2Access/$(request.auth.token.email.lower())).data;
+    }
+
+    function isAllowedSharedEditor() {
+      return isAdmin() || (
+        hasCollaboratorGrant() &&
+        collaboratorGrant().active == true &&
+        collaboratorGrant().role == 'editor'
+      );
+    }
+
+    function isAllowedSharedReader() {
+      return isAdmin() || (
+        hasCollaboratorGrant() &&
+        collaboratorGrant().active == true &&
+        collaboratorGrant().role in ['editor', 'viewer']
+      );
+    }
+
+    function sharedWorkspaceExists(workspaceId) {
+      return workspaceId == 'primary' &&
+        exists(/databases/$(database)/documents/station2Shared/$(workspaceId));
+    }
+
+    function isValidAccessGrant(data, emailId) {
+      return data.keys().hasAll([
+        'email',
+        'displayName',
+        'role',
+        'active',
+        'note',
+        'ownerEmail',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'email',
+        'displayName',
+        'role',
+        'active',
+        'note',
+        'ownerEmail',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidEmailId(data.email) &&
+      data.email == emailId &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+      data.role is string && data.role in ['editor', 'viewer'] &&
+      data.active is bool &&
+      data.note is string && data.note.size() <= 240 &&
+      data.ownerEmail == 'matthewgordy5678@gmail.com' &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSharedWorkspace(data, workspaceId) {
+      return data.keys().hasAll([
+        'workspaceId',
+        'ownerEmail',
+        'currentVersion',
+        'hostedVersion',
+        'ruleSelections',
+        'updatedByEmail',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'workspaceId',
+        'ownerEmail',
+        'currentVersion',
+        'hostedVersion',
+        'ruleSelections',
+        'updatedByEmail',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.workspaceId == 'primary' &&
+      data.workspaceId == workspaceId &&
+      data.ownerEmail == 'matthewgordy5678@gmail.com' &&
+      isValidSemver(data.currentVersion) &&
+      isValidSemver(data.hostedVersion) &&
+      data.ruleSelections is map &&
+      data.ruleSelections.size() <= 32 &&
+      isValidEmailId(data.updatedByEmail) &&
+      data.updatedByEmail == request.auth.token.email.lower() &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSharedBlocker(data, workspaceId, blockerId) {
+      return data.keys().hasAll([
+        'workspaceId',
+        'blockerId',
+        'title',
+        'priority',
+        'status',
+        'ownerAgent',
+        'notes',
+        'updatedByEmail',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'workspaceId',
+        'blockerId',
+        'title',
+        'priority',
+        'status',
+        'ownerAgent',
+        'notes',
+        'updatedByEmail',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.workspaceId == 'primary' &&
+      data.workspaceId == workspaceId &&
+      isValidId(data.blockerId) &&
+      data.blockerId == blockerId &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+      data.priority is string && data.priority in ['Critical', 'High', 'Medium'] &&
+      data.status is string && data.status in ['Blocked', 'In Progress', 'In Review', 'Cleared'] &&
+      data.ownerAgent is string && data.ownerAgent.size() >= 1 && data.ownerAgent.size() <= 80 &&
+      data.notes is string && data.notes.size() <= 2000 &&
+      isValidEmailId(data.updatedByEmail) &&
+      data.updatedByEmail == request.auth.token.email.lower() &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidActivityEntry(data, workspaceId) {
+      return data.keys().hasAll([
+        'workspaceId',
+        'actorEmail',
+        'actorRole',
+        'category',
+        'summary',
+        'detail',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'workspaceId',
+        'actorEmail',
+        'actorRole',
+        'category',
+        'summary',
+        'detail',
+        'createdAt'
+      ]) &&
+      data.workspaceId == 'primary' &&
+      data.workspaceId == workspaceId &&
+      isValidEmailId(data.actorEmail) &&
+      data.actorEmail == request.auth.token.email.lower() &&
+      data.actorRole is string &&
+      ((data.actorRole == 'owner' && isAdmin()) || (data.actorRole == 'editor' && isAllowedSharedEditor())) &&
+      data.category is string && data.category in ['workspace', 'blocker', 'collaborator', 'backup', 'announcement', 'approval'] &&
+      data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 180 &&
+      data.detail is string && data.detail.size() <= 600 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidAiMeshMessage(data, workspaceId) {
+      return data.keys().hasAll([
+        'workspaceId',
+        'roomId',
+        'fromAgentId',
+        'fromAgentName',
+        'targetSummary',
+        'kind',
+        'deliveryStatus',
+        'content',
+        'postedByEmail',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'workspaceId',
+        'roomId',
+        'fromAgentId',
+        'fromAgentName',
+        'targetSummary',
+        'kind',
+        'deliveryStatus',
+        'content',
+        'postedByEmail',
+        'createdAt'
+      ]) &&
+      data.workspaceId == 'primary' &&
+      data.workspaceId == workspaceId &&
+      data.roomId is string && data.roomId.size() >= 2 && data.roomId.size() <= 64 &&
+      data.fromAgentId is string && data.fromAgentId.size() >= 1 && data.fromAgentId.size() <= 64 &&
+      data.fromAgentName is string && data.fromAgentName.size() >= 1 && data.fromAgentName.size() <= 80 &&
+      data.targetSummary is string && data.targetSummary.size() >= 1 && data.targetSummary.size() <= 160 &&
+      data.kind is string && data.kind in ['chat', 'handoff', 'relay-turn', 'consensus', 'system', 'review'] &&
+      data.deliveryStatus is string && data.deliveryStatus in ['delivered', 'queued_for_agent', 'failed'] &&
+      data.content is string && data.content.size() >= 1 && data.content.size() <= 4000 &&
+      isValidEmailId(data.postedByEmail) &&
+      data.postedByEmail == request.auth.token.email.lower() &&
+      data.createdAt is timestamp;
+    }
+
+    // Owner-managed allowlist: collaborators may only read their own doc; never list other emails
+    match /station2Access/{emailId} {
+      allow get: if isValidEmailId(emailId) && (
+        isAdmin() ||
+        (isVerifiedUser() && request.auth.token.email is string && request.auth.token.email.lower() == emailId)
+      );
+      allow list: if isAdmin() && resource.data.ownerEmail == 'matthewgordy5678@gmail.com';
+      allow create: if isValidEmailId(emailId) &&
+        isAdmin() &&
+        isValidAccessGrant(incoming(), emailId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidEmailId(emailId) &&
+        isAdmin() &&
+        isValidAccessGrant(incoming(), emailId) &&
+        incoming().email == existing().email &&
+        incoming().ownerEmail == existing().ownerEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'role',
+          'active',
+          'note',
+          'updatedAt'
+        ]);
+      allow delete: if isValidEmailId(emailId) && isAdmin();
+    }
+
+    // Shared Collaborative Station 2 Hub (Owner + Allowlisted Editors & Viewers)
+    match /station2Shared/{workspaceId} {
+      allow get: if workspaceId == 'primary' && isAllowedSharedReader();
+      allow list: if false;
+      allow create: if workspaceId == 'primary' &&
+        isAdmin() &&
+        isValidSharedWorkspace(incoming(), workspaceId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if workspaceId == 'primary' &&
+        isAllowedSharedEditor() &&
+        isValidSharedWorkspace(incoming(), workspaceId) &&
+        incoming().workspaceId == existing().workspaceId &&
+        incoming().ownerEmail == existing().ownerEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'currentVersion',
+            'hostedVersion',
+            'ruleSelections',
+            'updatedByEmail',
+            'updatedAt'
+          ])) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'ruleSelections',
+            'updatedByEmail',
+            'updatedAt'
+          ])
+        );
+      allow delete: if false;
+
+      match /sharedBlockers/{blockerId} {
+        allow get: if workspaceId == 'primary' &&
+          isValidId(blockerId) &&
+          isAllowedSharedReader() &&
+          (resource == null || existing().workspaceId == 'primary');
+        allow list: if workspaceId == 'primary' &&
+          isAllowedSharedReader() &&
+          resource.data.workspaceId == 'primary';
+        allow create: if workspaceId == 'primary' &&
+          isValidId(blockerId) &&
+          isAllowedSharedEditor() &&
+          sharedWorkspaceExists(workspaceId) &&
+          isValidSharedBlocker(incoming(), workspaceId, blockerId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if workspaceId == 'primary' &&
+          isValidId(blockerId) &&
+          isAllowedSharedEditor() &&
+          sharedWorkspaceExists(workspaceId) &&
+          isValidSharedBlocker(incoming(), workspaceId, blockerId) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().blockerId == existing().blockerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'priority',
+            'status',
+            'ownerAgent',
+            'notes',
+            'updatedByEmail',
+            'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      match /activityLog/{activityId} {
+        allow get: if workspaceId == 'primary' &&
+          isValidId(activityId) &&
+          isAllowedSharedReader() &&
+          (resource == null || existing().workspaceId == 'primary');
+        allow list: if workspaceId == 'primary' &&
+          isAllowedSharedReader() &&
+          resource.data.workspaceId == 'primary';
+        allow create: if workspaceId == 'primary' &&
+          isValidId(activityId) &&
+          isAllowedSharedEditor() &&
+          sharedWorkspaceExists(workspaceId) &&
+          isValidActivityEntry(incoming(), workspaceId) &&
+          incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      match /aiMeshMessages/{messageId} {
+        allow get: if workspaceId == 'primary' &&
+          isValidId(messageId) &&
+          isAllowedSharedReader() &&
+          (resource == null || existing().workspaceId == 'primary');
+        allow list: if workspaceId == 'primary' &&
+          isAllowedSharedReader() &&
+          resource.data.workspaceId == 'primary';
+        allow create: if workspaceId == 'primary' &&
+          isValidId(messageId) &&
+          isAllowedSharedEditor() &&
+          sharedWorkspaceExists(workspaceId) &&
+          isValidAiMeshMessage(incoming(), workspaceId) &&
+          incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

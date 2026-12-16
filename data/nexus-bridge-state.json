@@ -1,0 +1,192 @@
+{
+  "schemaVersion": "blackwing-nexus-bridge/1",
+  "transportMode": "drive-fallback",
+  "nexusConfigured": false,
+  "nexusHost": null,
+  "lastSyncAt": null,
+  "lastSyncSummary": "Operating in Google Drive fallback mode (set NEXUS_API_BASE_URL in .env for live HTTP Nexus).",
+  "tasks": [
+    {
+      "id": "nx-anti-evidence",
+      "lane": "Anti",
+      "priority": "P0",
+      "title": "Deliver approved BO7 native format evidence to Gemini",
+      "detail": "Feed approved stock-dump evidence via Nexus HTTP or Drive fallback for the 6 missing native BO7 contracts (deduplicated against completed local research).",
+      "status": "in_progress",
+      "linkedContracts": [
+        "xmodel_header",
+        "gfxworld_geometry",
+        "material_serialization",
+        "clipmap_havok_hknpshape",
+        "xfileblock_stream_order",
+        "zombies_script_vm_bytecode"
+      ],
+      "updatedAt": "2026-12-15T04:25:33.207Z",
+      "lastResultNote": "Awaiting approved stock dumps for 6 unverified contracts."
+    },
+    {
+      "id": "nx-codex-staging",
+      "lane": "Codex",
+      "priority": "P0",
+      "title": "Apply P0 patch in isolated staging & run regression tests",
+      "detail": "Stage canonical bo7_ff_writer.py, bw_bo7_manifest_codec.py, and bw_cast_contract_validator.py; verify fuzz=0 apply and pass all P0/P1/Phases 6-12 suites.",
+      "status": "verified",
+      "linkedContracts": [],
+      "updatedAt": "2026-12-15T04:25:33.207Z",
+      "lastResultNote": "25/25 Python tests (8 P0 + 12 P1/Phases 6-12 + 5 Contract/Orchestrator) green in isolated staging."
+    },
+    {
+      "id": "nx-deepseek-reconcile",
+      "lane": "DeepSeek",
+      "priority": "P0",
+      "title": "Reconcile overlapping manifest and serializer hunks",
+      "detail": "Check candidate manifest/serializer diffs against P0-owned hunk boundaries before merge so zero overlapping edits occur.",
+      "status": "queued",
+      "linkedContracts": [
+        "material_serialization",
+        "xfileblock_stream_order"
+      ],
+      "updatedAt": "2026-12-15T04:25:33.207Z",
+      "lastResultNote": "Hunk boundary map published; ready to inspect candidate diffs."
+    },
+    {
+      "id": "nx-muse-audit",
+      "lane": "Muse",
+      "priority": "P0",
+      "title": "Independently validate implementation, coverage & format honesty",
+      "detail": "Verify Rule 001 (zero stock edits), atomic verify-before-replace, FlatBuffers table boundaries, and strict UNVERIFIED_CONTRACT gating.",
+      "status": "verified",
+      "linkedContracts": [
+        "xmodel_header",
+        "gfxworld_geometry",
+        "material_serialization",
+        "clipmap_havok_hknpshape",
+        "xfileblock_stream_order",
+        "zombies_script_vm_bytecode"
+      ],
+      "updatedAt": "2026-12-15T04:25:54.038Z",
+      "lastResultNote": "All 7 independent Muse checks passed (0/6 contracts verified from evidence)."
+    },
+    {
+      "id": "nx-gamedev-maps",
+      "lane": "Game Dev",
+      "priority": "P1",
+      "title": "Continue Giant & Mustafar gameplay preparation",
+      "detail": "Run Phase 6 RTX 3060 12GB analytical budgets (60+ / 90-120+ FPS), Phase 8 FX overdraw caps, Phase 9 gameplay IR, and Phase 10 nav/floor testing.",
+      "status": "in_progress",
+      "linkedContracts": [
+        "gfxworld_geometry",
+        "clipmap_havok_hknpshape",
+        "zombies_script_vm_bytecode"
+      ],
+      "updatedAt": "2026-12-15T04:25:33.207Z",
+      "lastResultNote": "Giant and Mustafar prep runners green on offline gameplay/nav/FX gates."
+    }
+  ],
+  "contracts": [
+    {
+      "contractId": "xmodel_header",
+      "label": "Native xmodel headers",
+      "status": "UNVERIFIED_CONTRACT",
+      "evidenceSha256": null,
+      "sourceRef": "awaiting-anti-evidence",
+      "verifiedAt": null,
+      "verifiedFields": {},
+      "errors": [],
+      "missingFields": [
+        "Approved stock BO7 xmodel dump with type_hash, num_lods, num_bones, num_surfs, lod_distances, and finite bounds"
+      ]
+    },
+    {
+      "contractId": "gfxworld_geometry",
+      "label": "Native gfxworld geometry layouts",
+      "status": "UNVERIFIED_CONTRACT",
+      "evidenceSha256": null,
+      "sourceRef": "awaiting-anti-evidence",
+      "verifiedAt": null,
+      "verifiedFields": {},
+      "errors": [],
+      "missingFields": [
+        "Approved stock BO7 gfxworld dump with type_hash, vertex_stream_stride, vertex_count, index_count, surface_count, and cell_count"
+      ]
+    },
+    {
+      "contractId": "material_serialization",
+      "label": "Material serialization",
+      "status": "UNVERIFIED_CONTRACT",
+      "evidenceSha256": null,
+      "sourceRef": "awaiting-anti-evidence",
+      "verifiedAt": null,
+      "verifiedFields": {},
+      "errors": [],
+      "missingFields": [
+        "Approved stock BO7 material dump with type_hash, techset_name, texture_table_count, constant_buffer_size, and state_bits_count"
+      ]
+    },
+    {
+      "contractId": "clipmap_havok_hknpshape",
+      "label": "Clipmap & Havok 2024 hknpShape layouts",
+      "status": "UNVERIFIED_CONTRACT",
+      "evidenceSha256": null,
+      "sourceRef": "awaiting-anti-evidence",
+      "verifiedAt": null,
+      "verifiedFields": {},
+      "errors": [],
+      "missingFields": [
+        "Approved stock BO7 clipmap / Havok 2024 hknpShape TAG0/SDKV dump with type_hash, havok_sdk_version, tile_count, and f3_flag=1"
+      ]
+    },
+    {
+      "contractId": "xfileblock_stream_order",
+      "label": "XFileBlock stream ordering",
+      "status": "UNVERIFIED_CONTRACT",
+      "evidenceSha256": null,
+      "sourceRef": "awaiting-anti-evidence",
+      "verifiedAt": null,
+      "verifiedFields": {},
+      "errors": [],
+      "missingFields": [
+        "Approved decrypted stock BO7 zone header dump with ordered XFileBlock names, block_sizes, and pointer fixup sentinel"
+      ]
+    },
+    {
+      "contractId": "zombies_script_vm_bytecode",
+      "label": "Zombies script VM bytecode compatibility",
+      "status": "UNVERIFIED_CONTRACT",
+      "evidenceSha256": null,
+      "sourceRef": "awaiting-anti-evidence",
+      "verifiedAt": null,
+      "verifiedFields": {},
+      "errors": [],
+      "missingFields": [
+        "Approved BO7 Zombies script VM dump with magic_header, vm_version, opcode_table_count, and non-overlapping export/import/string tables"
+      ]
+    }
+  ],
+  "dedupFingerprints": {
+    "cc1ee8574b6cf1eeb65f2a190fd026d3daee3a643b52bf50fc297973d5bc88cf": "public/assets/aistudio/scr_parts_cc1ee857.txt",
+    "16bf735ab3c5d826100b5b47782b0f87e77d388e654c27ce3e38ad6c64aa71d1": "public/assets/aistudio/cod26-season1_0_1-steam_ship_steam_techsets_manifest_16bf735a.csv",
+    "6e731cef915d9ad49f728285fc8d6ff3cf911e4ec1b53cce2bfbba50e27dfbc5": "data/drive-sync-bundle.txt"
+  },
+  "lastReconciliation": null,
+  "lastMuseAudit": {
+    "ok": true,
+    "auditedAt": "2026-12-15T04:25:54.038Z",
+    "checks": {
+      "rule_001_zero_stock_edits": true,
+      "p0_atomic_verify_before_replace": true,
+      "p0_manifest_stream_validation": true,
+      "p0_flatbuffers_table_boundaries": true,
+      "honest_unverified_contract_gating": true,
+      "honest_offline_fps_budget_labeling": true,
+      "executable_regression_suites_present": true
+    },
+    "touchedCanonicalFiles": [
+      "bo7_ff_writer.py",
+      "bw_bo7_manifest_codec.py",
+      "bw_cast_contract_validator.py"
+    ],
+    "verifiedContractsCount": 0,
+    "unverifiedContractsCount": 6
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "agentId": "gemini-dev-agent",
+  "spendPolicy": {
+    "maxAdditionalSpendUsd": 0,
+    "allowPaidFallback": false,
+    "maxRequestsPerMinute": 10,
+    "maxRequestsPerDay": 200,
+    "maxEstimatedTokensPerDay": 250000
+  },
+  "toolBridgeContract": {
+    "contractStatus": "NEEDS_ANTI_CONFIRMATION",
+    "baseUrlEnvVar": "BLACKWING_TOOL_BRIDGE_URL",
+    "authTokenEnvVar": "BLACKWING_TOOL_BRIDGE_TOKEN",
+    "authHeaderScheme": "NEEDS_ANTI_CONFIRMATION",
+    "endpoints": {
+      "agentHeartbeat": null,
+      "pollTasks": null,
+      "completeTask": null,
+      "sendAgentMessage": null,
+      "fetchInbox": null,
+      "sharedKnowledgeSearch": null
+    }
+  },
+  "approvedProjectRoots": [
+    {
+      "id": "c-bo7-kronos-integration",
+      "label": "BO7 Kronos Command Center Integration (C:)",
+      "drive": "C:",
+      "rootPath": "C:\\BO7 Kronos\\integrations\\blackwing-blocker-command-center",
+      "access": "read-and-stage-patches",
+      "enabled": true
+    },
+    {
+      "id": "c-blackwing-compiler-readonly",
+      "label": "Blackwing Compiler Source (Read-Only Pending Anti Path Confirmation)",
+      "drive": "C:",
+      "rootPath": "C:\\BO7 Kronos\\blackwing",
+      "access": "read-only",
+      "enabled": false
+    },
+    {
+      "id": "d-asset-dumps",
+      "label": "BO7 Asset Dumps & Telemetry (D:)",
+      "drive": "D:",
+      "rootPath": "D:\\Blackwing_Dumps",
+      "access": "read-only",
+      "enabled": false
+    },
+    {
+      "id": "e-bo3-maps-source",
+      "label": "BO3 Map Sources e.g. Mustafar (E:)",
+      "drive": "E:",
+      "rootPath": "E:\\BO3_Maps",
+      "access": "read-only",
+      "enabled": false
+    },
+    {
+      "id": "f-staged-builds",
+      "label": "Staged Compiler Patches & Builds (F:)",
+      "drive": "F:\\Blackwing_Staging",
+      "access": "read-and-stage-patches",
+      "enabled": false
+    },
+    {
+      "id": "gdrive-blackwing-shared",
+      "label": "Google Drive Shared Blackwing Engineering Folder",
+      "drive": "GOOGLE_DRIVE",
+      "rootPath": "G:\\My Drive\\Blackwing_Station2",
+      "access": "read-only",
+      "enabled": false
+    }
+  ],
+  "approvedTestCommands": [
+    {
+      "id": "all-unit-tests",
+      "description": "Run all Blocker Command Center, Server, Compiler Tools, and Gemini Agent offline tests",
+      "executable": "npm",
+      "args": ["test"],
+      "timeoutMs": 60000
+    },
+    {
+      "id": "typecheck",
+      "description": "Run strict TypeScript compiler check",
+      "executable": "npm",
+      "args": ["run", "lint"],
+      "timeoutMs": 60000
+    }
+  ]
+}

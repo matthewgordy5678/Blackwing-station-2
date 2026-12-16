@@ -1,0 +1,631 @@
+{
+  "entities": {
+    "Station2Profile": {
+      "title": "Station2Profile",
+      "description": "Owner-scoped persistent configuration, version metadata, and Kronos rule selections for Blackwing Station 2.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "currentVersion": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "hostedVersion": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "light"]
+        },
+        "autoApproveSafeOffline": {
+          "type": "boolean"
+        },
+        "notifyOwnerDecisions": {
+          "type": "boolean"
+        },
+        "suspendInBackground": {
+          "type": "boolean"
+        },
+        "ruleSelections": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "currentVersion",
+        "hostedVersion",
+        "theme",
+        "autoApproveSafeOffline",
+        "notifyOwnerDecisions",
+        "suspendInBackground",
+        "ruleSelections",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Station2Blocker": {
+      "title": "Station2Blocker",
+      "description": "Persisted blocker progress item that survives Station 2 deployments.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "blockerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["Critical", "High", "Medium"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Blocked", "In Progress", "In Review", "Cleared"]
+        },
+        "ownerAgent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "blockerId",
+        "title",
+        "priority",
+        "status",
+        "ownerAgent",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Station2Approval": {
+      "title": "Station2Approval",
+      "description": "Remote operator approval gate record with explicit authorization and revocation timestamps.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "authorized": {
+          "type": "boolean"
+        },
+        "authorizedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "revokedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "gateId",
+        "label",
+        "authorized",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Station2AgentMessage": {
+      "title": "Station2AgentMessage",
+      "description": "Persistent agent handoff message or Nexus outbox entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderAgent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "targetAgent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["patch-handoff", "blocker-report", "regression-result", "owner-decision", "status-sync"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "deliveryStatus": {
+          "type": "string",
+          "enum": ["queued-offline", "delivered", "retry-scheduled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "senderAgent",
+        "targetAgent",
+        "kind",
+        "title",
+        "summary",
+        "deliveryStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Station2HistoryEntry": {
+      "title": "Station2HistoryEntry",
+      "description": "Immutable deployment, upgrade, or rollback audit record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "previousVersion": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "contributor": {
+          "type": "string",
+          "enum": ["Anti", "Codex", "DeepSeek", "Game Dev", "Kilo", "Muse", "Google"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["baseline", "incremental_upgrade", "rollback", "deployment"]
+        },
+        "backupSnapshotId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-\\.]+$"
+        },
+        "testsPassed": {
+          "type": "boolean"
+        },
+        "rule001Verified": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "version",
+        "previousVersion",
+        "contributor",
+        "title",
+        "summary",
+        "kind",
+        "backupSnapshotId",
+        "testsPassed",
+        "rule001Verified",
+        "createdAt"
+      ]
+    },
+    "Station2AccessGrant": {
+      "title": "Station2AccessGrant",
+      "description": "Owner-managed allowlist record granting verified collaborator email editor or viewer role.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["editor", "viewer"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "ownerEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "email",
+        "displayName",
+        "role",
+        "active",
+        "note",
+        "ownerEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Station2SharedWorkspace": {
+      "title": "Station2SharedWorkspace",
+      "description": "Shared Station 2 collaborative workspace root accessible to the Owner and allowlisted Editors/Viewers.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "enum": ["primary"]
+        },
+        "ownerEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "currentVersion": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "hostedVersion": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "ruleSelections": {
+          "type": "object"
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "ownerEmail",
+        "currentVersion",
+        "hostedVersion",
+        "ruleSelections",
+        "updatedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Station2SharedBlocker": {
+      "title": "Station2SharedBlocker",
+      "description": "Collaboratively editable blocker entry stored in the shared Station 2 workspace.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "enum": ["primary"]
+        },
+        "blockerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["Critical", "High", "Medium"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Blocked", "In Progress", "In Review", "Cleared"]
+        },
+        "ownerAgent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "blockerId",
+        "title",
+        "priority",
+        "status",
+        "ownerAgent",
+        "notes",
+        "updatedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Station2ActivityEntry": {
+      "title": "Station2ActivityEntry",
+      "description": "Append-only collaborative activity feed entry recording Owner and Editor updates.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "enum": ["primary"]
+        },
+        "actorEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["owner", "editor"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["workspace", "blocker", "collaborator", "backup", "announcement", "approval"]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "actorEmail",
+        "actorRole",
+        "category",
+        "summary",
+        "detail",
+        "createdAt"
+      ]
+    },
+    "Station2AiMeshMessage": {
+      "title": "Station2AiMeshMessage",
+      "description": "Append-only cross-device synced Universal AI Mesh message shared between Owner, Editors, local PC AIs, and cloud AIs.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "enum": ["primary"]
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "fromAgentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "fromAgentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "targetSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["chat", "handoff", "relay-turn", "consensus", "system", "review"]
+        },
+        "deliveryStatus": {
+          "type": "string",
+          "enum": ["delivered", "queued_for_agent", "failed"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "postedByEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "roomId",
+        "fromAgentId",
+        "fromAgentName",
+        "targetSummary",
+        "kind",
+        "deliveryStatus",
+        "content",
+        "postedByEmail",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/station2/{ownerUid}": {
+      "schema": { "$ref": "#/entities/Station2Profile" },
+      "description": "Owner-scoped Station 2 root configuration, settings, and version state."
+    },
+    "/station2/{ownerUid}/blockers/{blockerId}": {
+      "schema": { "$ref": "#/entities/Station2Blocker" },
+      "description": "Persistent blocker progress items scoped to the authenticated Station 2 owner."
+    },
+    "/station2/{ownerUid}/approvals/{gateId}": {
+      "schema": { "$ref": "#/entities/Station2Approval" },
+      "description": "Remote owner approval gate states scoped to the authenticated Station 2 owner."
+    },
+    "/station2/{ownerUid}/agentMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/Station2AgentMessage" },
+      "description": "Persistent Blackwing collective agent messages and handoff queue entries."
+    },
+    "/station2/{ownerUid}/projectHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/Station2HistoryEntry" },
+      "description": "Append-only upgrade, deployment, and rollback audit history."
+    },
+    "/station2Access/{emailId}": {
+      "schema": { "$ref": "#/entities/Station2AccessGrant" },
+      "description": "Owner-controlled allowlist of verified Google emails permitted to edit or view Station 2."
+    },
+    "/station2Shared/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Station2SharedWorkspace" },
+      "description": "Shared collaborative Station 2 workspace root (workspaceId = primary)."
+    },
+    "/station2Shared/{workspaceId}/sharedBlockers/{blockerId}": {
+      "schema": { "$ref": "#/entities/Station2SharedBlocker" },
+      "description": "Collaboratively editable blockers synced between the Owner and allowed Editors."
+    },
+    "/station2Shared/{workspaceId}/activityLog/{activityId}": {
+      "schema": { "$ref": "#/entities/Station2ActivityEntry" },
+      "description": "Append-only audit and update feed for Owner and allowed Editors."
+    },
+    "/station2Shared/{workspaceId}/aiMeshMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/Station2AiMeshMessage" },
+      "description": "Append-only Universal AI-to-AI Mesh messages synced across devices for Owner and allowed Editors."
+    }
+  }
+}

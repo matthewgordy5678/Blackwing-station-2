@@ -1,0 +1,12 @@
+{
+  "folders": [
+    {
+      "name": "Blackwing Blocker Command Center (Integration Package)",
+      "path": "."
+    }
+  ],
+  "settings": {
+    "window.title": "Blackwing Station 2 — Blocker Command Center & Compiler Tools",
+    "files.eol": "\n"
+  }
+}
