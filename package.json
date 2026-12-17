@@ -5,12 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "start": "node server.ts",
+    "start": "node --import tsx scripts/start-station.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test firestore.rules.test.ts src/utils/triageLogic.test.ts server/server.test.ts server/autonomousEngine.test.ts compiler_tools/compiler_tools.test.ts compiler_tools/navmeshSystem.test.ts compiler_tools/havokAndMaps.test.ts compiler_tools/station2_unified.test.ts compiler_tools/reliabilityAndClearance.test.ts blocker_doctor/blocker_doctor.test.ts gemini_agent/gemini_agent.test.ts"
+    "test": "tsx --test firestore.rules.test.ts src/utils/triageLogic.test.ts server/server.test.ts server/autonomousEngine.test.ts compiler_tools/compiler_tools.test.ts compiler_tools/navmeshSystem.test.ts compiler_tools/havokAndMaps.test.ts compiler_tools/station2_unified.test.ts compiler_tools/reliabilityAndClearance.test.ts blocker_doctor/blocker_doctor.test.ts gemini_agent/gemini_agent.test.ts server/integrationRecovery.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -23,7 +23,8 @@
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "vite": "^8.3.0"
+    "vite": "^8.3.0",
+    "tsx": "^4.21.0"
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
@@ -34,7 +35,6 @@
     "autoprefixer": "^10.4.21",
     "eslint": "^10.17.0",
     "tailwindcss": "^4.3.3",
-    "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "vite-plugin-pwa": "^2.0.0"
   }

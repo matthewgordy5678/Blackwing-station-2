@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { getStation2AuthHeaders } from '../services/station2Session';
 
-type ExternalScope = 'read:progress' | 'write:messages' | 'submit:tasks' | 'sync:reports';
+type ExternalScope = 'read:progress' | 'write:messages' | 'submit:tasks' | 'sync:reports' | 'gateway:execute';
 
 interface ScopedTokenRecord {
   id: string;
@@ -60,6 +60,7 @@ export const ChatGptSetupPanel: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [label, setLabel] = useState('ChatGPT Custom GPT — Station 2');
+  const [tokenProvider, setTokenProvider] = useState<'chatgpt' | 'pc_sync_agent'>('chatgpt');
   const [selectedScopes, setSelectedScopes] = useState<ExternalScope[]>([
     'read:progress',
     'write:messages',
@@ -129,7 +130,7 @@ export const ChatGptSetupPanel: React.FC = () => {
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           label: label.trim() || 'ChatGPT Custom GPT — Station 2',
-          provider: 'chatgpt',
+          provider: tokenProvider,
           scopes: selectedScopes,
         }),
       });
@@ -411,8 +412,20 @@ export const ChatGptSetupPanel: React.FC = () => {
             </button>
           </div>
 
+          <label className="block text-xs text-[var(--bw-text)]">
+            Token recipient
+            <select className="ml-2 rounded border p-1" value={tokenProvider} onChange={(e) => {
+              const provider = e.target.value as 'chatgpt' | 'pc_sync_agent';
+              setTokenProvider(provider);
+              setSelectedScopes(provider === 'pc_sync_agent' ? ['gateway:execute'] : ['read:progress', 'write:messages', 'submit:tasks']);
+            }}>
+              <option value="chatgpt">ChatGPT</option>
+              <option value="pc_sync_agent">PC gateway executor</option>
+            </select>
+          </label>
+          {tokenProvider === 'pc_sync_agent' && <p className="text-xs">Gateway execution tokens expire after 24 hours. Keep the token on the authorized PC.</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {ALL_SCOPES.map((s) => (
+            {(tokenProvider === 'pc_sync_agent' ? [{ id: 'gateway:execute' as ExternalScope, label: 'gateway:execute', desc: 'Fetch and return gateway jobs' }] : ALL_SCOPES).map((s) => (
               <label
                 key={s.id}
                 className="flex items-start gap-2 rounded border border-[var(--bw-border)] bg-[var(--bw-surface)] p-2.5 text-xs cursor-pointer"

@@ -129,6 +129,20 @@ export interface AiAgentWithStatus extends AiAgentDefinition {
   verifiedExchange: VerifiedExchangeRecord;
 }
 
+// Assignment requires a real, enabled worker with the requested capability.
+// A configured provider or a reserved identity alone is not execution evidence.
+export function isEligibleWorker(
+  agent: AiAgentWithStatus, capability: string, touchesLinker: boolean, taskId?: string,
+): boolean {
+  return agent.connectionStatus === 'connected' && agent.providerEnabled &&
+    agent.verifiedExchange.verified && !agent.paused &&
+    (agent.workState === 'connected' || agent.workState === 'waiting' ||
+      (agent.workState === 'working' && !!taskId && agent.currentTaskId === taskId)) &&
+    (!agent.currentTaskId || agent.currentTaskId === taskId) &&
+    agent.billingTier !== 'cloud_paid_optional' &&
+    agent.capabilities.includes(capability) && (!touchesLinker || agent.permissions.canRunLinker);
+}
+
 export interface AiMeshRoom {
   id: string;
   name: string;
@@ -1727,9 +1741,9 @@ export class UniversalAiMeshHub {
       }
     }
 
+    const capability = input.requiredCapability.trim().slice(0, 64) || 'architecture';
     const candidates = this.getAgentsWithStatus()
-      .filter((a) => !a.paused && a.workState !== 'rate_limited')
-      .filter((a) => !touchesLinker || a.permissions.canRunLinker)
+      .filter((a) => isEligibleWorker(a, capability, touchesLinker))
       .sort((a, b) => {
         const aBridgeFirst = a.billingTier === 'bridge_local_free' ? 3 : a.billingTier === 'cloud_free_tier' ? 1 : 0;
         const bBridgeFirst = b.billingTier === 'bridge_local_free' ? 3 : b.billingTier === 'cloud_free_tier' ? 1 : 0;
@@ -1750,8 +1764,8 @@ export class UniversalAiMeshHub {
       id: taskId,
       title,
       description: (input.description ?? '').trim().slice(0, 1200),
-      requiredCapability: input.requiredCapability.trim().slice(0, 64) || 'architecture',
-      assignedAgentId: chosen?.id ?? null,
+      requiredCapability: capability,
+      assignedAgentId: conflictReason ? null : chosen?.id ?? null,
       reviewerAgentId: reviewer?.id ?? null,
       targetFiles,
       touchesLinker,
@@ -1852,10 +1866,11 @@ export class UniversalAiMeshHub {
     if (!task) return { ok: false, error: 'Task not found.' };
     if (task.status === 'completed') return { ok: false, error: 'Task is already completed.' };
 
+    if (this.state.emergencyStopped) return { ok: false, error: 'Emergency Stop is active.' };
     const previousAgentId = task.assignedAgentId;
     const candidates = this.getAgentsWithStatus()
-      .filter((a) => a.id !== previousAgentId && !a.paused && a.workState !== 'rate_limited')
-      .filter((a) => !task.touchesLinker || a.permissions.canRunLinker)
+      .filter((a) => a.id !== previousAgentId && isEligibleWorker(a, task.requiredCapability, task.touchesLinker))
+
       .sort((a, b) => {
         const aBridge = a.billingTier === 'bridge_local_free' ? 3 : a.billingTier === 'cloud_free_tier' ? 1 : 0;
         const bBridge = b.billingTier === 'bridge_local_free' ? 3 : b.billingTier === 'cloud_free_tier' ? 1 : 0;
@@ -1867,13 +1882,21 @@ export class UniversalAiMeshHub {
       });
 
     const chosen = targetAgentId
-      ? candidates.find((c) => c.id === targetAgentId) ?? candidates[0] ?? null
+      ? candidates.find((c) => c.id === targetAgentId) ?? null
       : candidates[0] ?? null;
 
     if (!chosen) {
       return { ok: false, error: 'No alternate authorized agent is currently available for handoff.' };
     }
 
+    const conflictingFile = task.targetFiles.some((file) => {
+      const lock = this.state.locks.fileLocks[file];
+      return lock && lock.taskId !== taskId;
+    });
+    const linkerLock = this.state.locks.linkerLock;
+    if (conflictingFile || (task.touchesLinker && linkerLock && linkerLock.taskId !== taskId)) {
+      return { ok: false, error: 'Task resources are locked by another task.' };
+    }
     const nowIso = new Date().toISOString();
     if (previousAgentId && this.state.governance[previousAgentId]?.currentTaskId === taskId) {
       this.state.governance[previousAgentId].currentTaskId = null;
@@ -1923,11 +1946,11 @@ export class UniversalAiMeshHub {
     for (const task of this.state.tasks) {
       if (task.status !== 'in_progress' || !task.assignedAgentId) continue;
       const assigned = agentMap.get(task.assignedAgentId);
-      const needsRecovery = Boolean(assigned && (assigned.paused || assigned.workState === 'rate_limited'));
+      const needsRecovery = !assigned || assigned.paused || assigned.workState === 'rate_limited' || assigned.connectionStatus !== 'connected';
       if (needsRecovery) {
         const res = this.handoffTask(
           task.id,
-          `Automatic recovery: ${assigned?.name} became ${assigned?.workState}`,
+          `Automatic recovery: ${assigned?.name ?? task.assignedAgentId} became ${assigned?.workState ?? 'unavailable'} / ${assigned?.connectionStatus ?? 'disconnected'}`,
           actor,
         );
         if (res.ok && res.task) {
