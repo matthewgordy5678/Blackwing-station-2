@@ -1,16 +1,44 @@
-import { initializeApp } from 'firebase/app';
+import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
   getAuth,
+  getRedirectResult,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  type Firestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+
+function createFirestoreClient(): Firestore {
+  if (typeof window === 'undefined') {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+  try {
+    // Force long-polling in browser/iframe/proxy environments where WebChannel
+    // streaming connections are blocked and trigger spurious code=unavailable errors.
+    return initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+      },
+      firebaseConfig.firestoreDatabaseId,
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createFirestoreClient();
 export const auth = getAuth(app);
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 export const FIRESTORE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
@@ -72,29 +100,67 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<{ reachable: boolean; offlineError: boolean }> {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return { reachable: true, offlineError: false };
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+      return { reachable: true, offlineError: false };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.includes('the client is offline')) {
+        // Permission denied on default-deny test/connection confirms live Firestore reachability
+        return { reachable: true, offlineError: false };
+      }
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        continue;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { reachable: false, offlineError: true };
+      }
       console.error('Please check your Firebase configuration.');
       return { reachable: false, offlineError: true };
     }
-    // Permission denied on default-deny test/connection confirms live Firestore reachability
-    return { reachable: true, offlineError: false };
   }
+  return { reachable: false, offlineError: true };
 }
 
 void testConnection();
 
 export type Station2ClientRole = 'owner' | 'editor' | 'viewer' | 'unauthorized' | 'anonymous';
 
-export async function signInWithGoogleAccount(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+const POPUP_FALLBACK_CODES = new Set([
+  'auth/popup-blocked',
+  'auth/operation-not-supported-in-this-environment',
+  'auth/web-storage-unsupported',
+]);
+
+export async function signInWithGoogleAccount(): Promise<User | null> {
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    return result.user;
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code ?? '')
+        : '';
+    if (POPUP_FALLBACK_CODES.has(code)) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw err;
+  }
 }
 
-export async function signInWithGoogleOwner(): Promise<User> {
+export async function consumeGoogleRedirectResult(): Promise<User | null> {
+  try {
+    const result = await getRedirectResult(auth);
+    return result?.user ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function signInWithGoogleOwner(): Promise<User | null> {
   return signInWithGoogleAccount();
 }
 

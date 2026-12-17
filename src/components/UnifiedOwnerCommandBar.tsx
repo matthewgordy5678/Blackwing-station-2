@@ -12,7 +12,7 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { station2Fetch } from '../services/station2Session';
 import type { DepartmentId } from '../types/blackwing';
 
 interface UnifiedCommandReply {
@@ -83,7 +83,7 @@ export const UnifiedOwnerCommandBar: React.FC<UnifiedOwnerCommandBarProps> = ({
   const loadCompactSummary = useCallback(async () => {
     try {
       const [meshRes, apprRes, syncRes, fcRes] = await Promise.all([
-        fetch('/api/ai-mesh/state', { headers: { Accept: 'application/json' } }),
+        fetch('/api/ai-mesh/snapshot', { headers: { Accept: 'application/json' } }),
         fetch('/api/command-center/approvals', { headers: { Accept: 'application/json' } }),
         fetch('/api/command-center/hub-sync', { headers: { Accept: 'application/json' } }),
         fetch('/api/command-center/forecast', { headers: { Accept: 'application/json' } }),
@@ -173,9 +173,9 @@ export const UnifiedOwnerCommandBar: React.FC<UnifiedOwnerCommandBarProps> = ({
     setErrorMsg(null);
     setFeedback(null);
     try {
-      const res = await fetch('/api/ai-mesh/command', {
+      const res = await station2Fetch('/api/ai-mesh/command', {
         method: 'POST',
-        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           command: command.trim(),
           targetScope,
@@ -210,9 +210,9 @@ export const UnifiedOwnerCommandBar: React.FC<UnifiedOwnerCommandBarProps> = ({
   async function handleQuickEmergencyStop() {
     const nextActive = !(summary?.emergencyStopped ?? false);
     try {
-      const res = await fetch('/api/ai-mesh/emergency-stop', {
+      const res = await station2Fetch('/api/ai-mesh/emergency-stop', {
         method: 'POST',
-        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           active: nextActive,
           reason: nextActive ? 'Owner triggered Emergency Stop from Compact Command Bar' : 'Owner cleared Emergency Stop',
@@ -358,7 +358,6 @@ export const UnifiedOwnerCommandBar: React.FC<UnifiedOwnerCommandBarProps> = ({
           <option value="bw-anti">Antigravity (Anti)</option>
           <option value="bw-muse">Muse</option>
           <option value="agent-kilo">Kilo</option>
-          <option value="local-ollama">Local Ollama</option>
         </select>
 
         <div className="flex flex-1 gap-2 min-w-0">

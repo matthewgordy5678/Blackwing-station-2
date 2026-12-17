@@ -15,6 +15,7 @@ import {
   deriveCodexReviewStatus,
   validateOperatorGatePermission,
 } from '../../compiler_tools/securityClearanceEngine';
+import { getStation2AuthHeaders } from '../services/station2Session';
 
 interface ClearancesViewProps {
   state: WorkspaceState;
@@ -77,7 +78,7 @@ export function ClearancesView({
     try {
       const res = await fetch('/api/clearances/prepare-check', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           reviewId,
           checkId,
@@ -86,7 +87,7 @@ export function ClearancesView({
           evidenceRef,
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         state?: WorkspaceState;
         codex5ReadyNotifications?: string[];
         error?: string;
@@ -118,14 +119,14 @@ export function ClearancesView({
     try {
       const res = await fetch('/api/clearances/codex5-signoff', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           reviewId,
           codex5VerificationNote: note,
           actorRole: 'Codex 5',
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         state?: WorkspaceState;
         unlockedBlockers?: string[];
         signature?: { signatureHash: string };
@@ -157,10 +158,10 @@ export function ClearancesView({
     try {
       const res = await fetch('/api/clearances/revoke', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ targetType, id }),
       });
-      const data = (await res.json()) as { state?: WorkspaceState; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { state?: WorkspaceState; error?: string };
       if (!res.ok) {
         setBanner({ kind: 'error', text: data.error ?? 'Revocation failed.' });
       } else {

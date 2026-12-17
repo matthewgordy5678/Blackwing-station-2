@@ -12,6 +12,7 @@ import {
   type MapEntityType,
   type VisualMapEditorScene,
 } from '../../compiler_tools/reliabilityEngine';
+import { station2Fetch } from '../services/station2Session';
 
 const ENTITY_STYLE: Record<MapEntityType, { color: string; short: string; label: string }> = {
   player_spawn: { color: '#22c55e', short: 'SP', label: 'Player Spawn' },
@@ -171,7 +172,7 @@ export const UniversalMapEditorPanel: React.FC = () => {
   }
 
   async function handleExportToCompiler() {
-    const res = await fetch('/api/reliability/map-editor/export', {
+    const res = await station2Fetch('/api/reliability/map-editor/export', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ scene }),

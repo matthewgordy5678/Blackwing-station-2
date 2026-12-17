@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import nodeCrypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1317,10 +1318,11 @@ test('53. Optional external API keys, Nexus/local-first statuses, $0 lock & raw-
         snapJson.summary.awaitingCredentialsCount,
       snapJson.summary.totalAgents,
     );
-    // Default autopilot loop starts with Nexus & local workers (bw-codex, bw-muse, agent-claude-code, bw-anti, agent-kilo, local-ollama)
+    // Default autopilot loop starts with Nexus workers (Ollama is excluded from active dev per Owner directive)
     assert.equal(snapJson.autopilot.participantIds[0], 'bw-codex');
     assert.ok(snapJson.autopilot.participantIds.includes('bw-muse'));
-    assert.ok(snapJson.autopilot.participantIds.includes('local-ollama'));
+    assert.ok(!snapJson.autopilot.participantIds.includes('local-ollama'));
+    assert.equal(snapJson.policy.ollamaExcludedFromDev, true);
 
     // 3. Unauthenticated PATCH to owner-provider-settings is rejected (401/403)
     const unauthPatch = await fetch(`${baseUrl}/api/ai-mesh/owner-provider-settings/cloud-groq`, {
@@ -2291,5 +2293,1584 @@ test('60. Production Acceptance: Live Diagnostics Sweep (Honest Non-Simulated Ev
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('61. Live Automatic Map Sync: auto-discovery, visual blueprint update, build history rollback, playtest alert & offline honesty', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-station2-mapsync-'));
+  const prevWriteToken = process.env.COMMAND_CENTER_WRITE_TOKEN;
+  const prevNodeEnv = process.env.NODE_ENV;
+  process.env.COMMAND_CENTER_WRITE_TOKEN = 'test-owner-token-61';
+  process.env.NODE_ENV = 'test';
+
+  const app = createCommandCenterApp(process.cwd(), tmpDir);
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const ownerHeaders = {
+    'Content-Type': 'application/json',
+    'x-blackwing-write-token': 'test-owner-token-61',
+  };
+
+  try {
+    // 1. Auto-discover a brand new map via PC manifest sync
+    const discRes = await fetch(`${baseUrl}/api/command-center/maps/sync`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        mapId: 'der_eisendrache',
+        name: 'Der Eisendrache',
+        mode: 'zombies',
+        sourceGame: 'BO3 Custom Zombies',
+        syncSource: 'pc_manifest',
+        summary: 'Auto-discovered Der Eisendrache from PC manifest',
+        subsystems: {
+          geometry: { offlineStatus: 'in_progress', offlineProgress: 55 },
+          textures: { offlineStatus: 'in_progress', offlineProgress: 40 },
+        },
+      }),
+    });
+    assert.equal(discRes.status, 201);
+    const discJson = (await discRes.json()) as any;
+    assert.equal(discJson.ok, true);
+    assert.equal(discJson.newlyDiscovered, true);
+    assert.equal(discJson.map.id, 'der_eisendrache');
+    assert.equal(discJson.map.extended.autoDiscovered, true);
+    assert.ok(discJson.map.extended.visualPreview.rooms.length >= 3);
+    const firstSnapshotId = discJson.snapshot.snapshotId;
+
+    // 2. Sync offline playtest readiness -> triggers Owner notification while keeping liveGameplayStatus != live_verified
+    const readyRes = await fetch(`${baseUrl}/api/command-center/maps/sync`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        mapId: 'der_eisendrache',
+        syncSource: 'compiler_report',
+        summary: 'Offline FastFile compiled and collision/nav validated',
+        exactBlockers: [],
+        subsystems: {
+          geometry: { offlineStatus: 'offline_validated', offlineProgress: 100 },
+          textures: { offlineStatus: 'offline_validated', offlineProgress: 100 },
+          collision: { offlineStatus: 'offline_validated', offlineProgress: 100 },
+          navigation: { offlineStatus: 'offline_validated', offlineProgress: 100 },
+          scripts: { offlineStatus: 'offline_validated', offlineProgress: 100 },
+          weapons: { offlineStatus: 'offline_validated', offlineProgress: 100 },
+          characters: { offlineStatus: 'offline_validated', offlineProgress: 100 },
+        },
+        compilerBuild: { status: 'offline_compiled', latestBuildVersion: '0.2.0-offline' },
+      }),
+    });
+    assert.equal(readyRes.status, 200);
+    const readyJson = (await readyRes.json()) as any;
+    assert.equal(readyJson.playtestReadyTriggered, true);
+    assert.equal(readyJson.map.liveGameplayStatus, 'unverified_offline_only');
+    assert.ok(readyJson.map.extended.visualPreview.revision > discJson.map.extended.visualPreview.revision);
+    assert.ok(readyJson.map.extended.buildHistory.length >= 2);
+
+    // 3. Verify Owner alert was created for playtest readiness
+    const meshSnap = (await (await fetch(`${baseUrl}/api/ai-mesh/snapshot`)).json()) as any;
+    assert.ok(
+      meshSnap.ownerAlerts.some((a: any) => String(a.title).includes('Der Eisendrache')),
+      'Expected playtest-ready Owner notification alert',
+    );
+
+    // 4. Roll back map build history to earlier snapshot
+    const rbRes = await fetch(`${baseUrl}/api/command-center/maps/der_eisendrache/rollback`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ snapshotId: firstSnapshotId }),
+    });
+    assert.equal(rbRes.status, 200);
+    const rbJson = (await rbRes.json()) as any;
+    assert.equal(rbJson.ok, true);
+    assert.equal(rbJson.map.subsystems.geometry.offlineProgress, 55);
+
+    // 5. Verify SSE endpoint responds with text/event-stream and initial connected event
+    const sseController = new AbortController();
+    const sseRes = await fetch(`${baseUrl}/api/command-center/maps/stream`, { signal: sseController.signal });
+    assert.equal(sseRes.status, 200);
+    assert.ok((sseRes.headers.get('content-type') || '').includes('text/event-stream'));
+    const reader = sseRes.body?.getReader();
+    const firstChunk = await reader?.read();
+    const chunkText = new TextDecoder().decode(firstChunk?.value || new Uint8Array());
+    assert.ok(chunkText.includes('event: connected'));
+    sseController.abort();
+  } finally {
+    if (prevWriteToken === undefined) delete process.env.COMMAND_CENTER_WRITE_TOKEN;
+    else process.env.COMMAND_CENTER_WRITE_TOKEN = prevWriteToken;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('62. AI Collective (Codex 1-30, Iceman, Ollama excluded), In-Game Menu tracker & Free Android APK ZIP', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-station2-collective-'));
+  const prevWriteToken = process.env.COMMAND_CENTER_WRITE_TOKEN;
+  const prevNodeEnv = process.env.NODE_ENV;
+  process.env.COMMAND_CENTER_WRITE_TOKEN = 'test-owner-token-62';
+  process.env.NODE_ENV = 'test';
+
+  const app = createCommandCenterApp(process.cwd(), tmpDir);
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const ownerHeaders = {
+    'Content-Type': 'application/json',
+    'x-blackwing-write-token': 'test-owner-token-62',
+  };
+
+  try {
+    // 1. Verify Codex 1-30, Iceman, and Ollama exclusion from active dev assignments
+    const meshJson = (await (await fetch(`${baseUrl}/api/ai-mesh/snapshot`)).json()) as any;
+    const agents = meshJson.agents as any[];
+    assert.equal(meshJson.policy.ollamaExcludedFromDev, true);
+    assert.ok(agents.some((a) => a.id === 'bw-iceman'), 'Iceman must be registered');
+    assert.ok(agents.some((a) => a.id === 'bw-codex-1'), 'Codex 1 must be registered');
+    assert.ok(agents.some((a) => a.id === 'bw-codex-30'), 'Codex 30 must be registered');
+    const ollama = agents.find((a) => a.id === 'local-ollama');
+    assert.equal(ollama.excludedFromDevAssignments, true);
+
+    // Even if local-ollama reports online, task assignment must NEVER assign it
+    await fetch(`${baseUrl}/api/ai-mesh/heartbeat`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        hostname: 'TEST-PC',
+        engines: [
+          { agentId: 'local-ollama', name: 'Ollama', protocol: 'ollama', port: 11434, online: true, models: ['qwen2.5'] },
+        ],
+      }),
+    });
+    const assignRes = await fetch(`${baseUrl}/api/ai-mesh/tasks`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ title: 'Convert Giant textures', requiredCapability: 'local-gpu-codegen' }),
+    });
+    const assignJson = (await assignRes.json()) as any;
+    assert.notEqual(assignJson.task.assignedAgentId, 'local-ollama');
+
+    // 2. Verify In-Game Menu tracker preserves Matthew's 6 exact slots
+    const menuRes = await fetch(`${baseUrl}/api/command-center/in-game-menu`);
+    assert.equal(menuRes.status, 200);
+    const menuJson = (await menuRes.json()) as any;
+    assert.equal(menuJson.inGameMenu.trackedSeparatelyFromHubUi, true);
+    assert.deepEqual(
+      menuJson.inGameMenu.entries.map((e: any) => e.label),
+      ['Campaign', 'Multiplayer', 'Zombies', 'Endgame', 'Extinction', 'Blackwing Custom Maps'],
+    );
+
+    // 3. Verify Free Android APK Project ZIP downloads validly with required Android & GitHub Actions files
+    const apkRes = await fetch(`${baseUrl}/api/mobile/android-apk-project.zip`);
+    assert.equal(apkRes.status, 200);
+    assert.ok((apkRes.headers.get('content-type') || '').includes('application/zip'));
+    const zipBytes = Buffer.from(await apkRes.arrayBuffer());
+    assert.equal(zipBytes[0], 0x50); // 'P'
+    assert.equal(zipBytes[1], 0x4b); // 'K'
+    const zipAscii = zipBytes.toString('latin1');
+    assert.ok(zipAscii.includes('MainActivity.java'));
+    assert.ok(zipAscii.includes('build-blackwing-apk.yml'));
+    assert.ok(zipAscii.includes('build_blackwing_apk.bat'));
+  } finally {
+    if (prevWriteToken === undefined) delete process.env.COMMAND_CENTER_WRITE_TOKEN;
+    else process.env.COMMAND_CENTER_WRITE_TOKEN = prevWriteToken;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('63. Centralized 3-Mode Update Hub (Quick Sync, Full Update, Repair & Sync), Auto Update toggle & Morning Report diff', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-station2-updatehub-'));
+  const prevWriteToken = process.env.COMMAND_CENTER_WRITE_TOKEN;
+  const prevNodeEnv = process.env.NODE_ENV;
+  process.env.COMMAND_CENTER_WRITE_TOKEN = 'test-owner-token-63';
+  process.env.NODE_ENV = 'test';
+
+  const app = createCommandCenterApp(process.cwd(), tmpDir);
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const ownerHeaders = {
+    'Content-Type': 'application/json',
+    'x-blackwing-write-token': 'test-owner-token-63',
+  };
+
+  try {
+    // 1. Run Quick Sync
+    const qsRes = await fetch(`${baseUrl}/api/command-center/update-hub`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ mode: 'quick_sync' }),
+    });
+    assert.equal(qsRes.status, 200);
+    const qsJson = (await qsRes.json()) as any;
+    assert.equal(qsJson.ok, true);
+    assert.equal(qsJson.entry.mode, 'quick_sync');
+    assert.ok(qsJson.entry.steps.length >= 4);
+
+    // 2. Run Full Update -> creates rollback backup snapshot and checks release compatibility
+    const fuRes = await fetch(`${baseUrl}/api/command-center/update-hub`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ mode: 'full_update' }),
+    });
+    assert.equal(fuRes.status, 200);
+    const fuJson = (await fuRes.json()) as any;
+    assert.equal(fuJson.entry.mode, 'full_update');
+    assert.ok(fuJson.entry.backupSnapshotId, 'Full Update must preserve a rollback backup snapshot');
+
+    // 3. Run Repair & Sync
+    const rsRes = await fetch(`${baseUrl}/api/command-center/update-hub`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ mode: 'repair_and_sync' }),
+    });
+    assert.equal(rsRes.status, 200);
+    const rsJson = (await rsRes.json()) as any;
+    assert.equal(rsJson.entry.mode, 'repair_and_sync');
+    assert.equal(rsJson.updateHub.changelog.length, 3);
+
+    // 4. Toggle Auto Update
+    const autoRes = await fetch(`${baseUrl}/api/command-center/update-hub/auto`, {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({ autoSyncEnabled: false }),
+    });
+    assert.equal(autoRes.status, 200);
+    const autoJson = (await autoRes.json()) as any;
+    assert.equal(autoJson.updateHub.autoSyncEnabled, false);
+
+    // 5. Generate two Morning Reports and confirm diff references the first report
+    const mr1 = (await (
+      await fetch(`${baseUrl}/api/command-center/morning-report/generate`, {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({}),
+      })
+    ).json()) as any;
+    assert.equal(mr1.ok, true);
+    assert.equal(mr1.report.changesSincePrevious.previousReportId, null);
+
+    const mr2 = (await (
+      await fetch(`${baseUrl}/api/command-center/morning-report/generate`, {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({}),
+      })
+    ).json()) as any;
+    assert.equal(mr2.ok, true);
+    assert.equal(mr2.report.changesSincePrevious.previousReportId, mr1.report.id);
+    assert.ok(String(mr2.report.changesSincePrevious.summary).includes('Since '));
+  } finally {
+    if (prevWriteToken === undefined) delete process.env.COMMAND_CENTER_WRITE_TOKEN;
+    else process.env.COMMAND_CENTER_WRITE_TOKEN = prevWriteToken;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('64. 15-System Autonomous Command Center Suite: Autopilot Policy, Quiet Mode, One-Click Play Honesty, Crash Doctor, Usage Redistribution & Live Connection Doctor', async () => {
+  const prevWriteToken = process.env.COMMAND_CENTER_WRITE_TOKEN;
+  const prevNodeEnv = process.env.NODE_ENV;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-accept-64-'));
+  process.env.COMMAND_CENTER_WRITE_TOKEN = 'accept-64-secret';
+  process.env.NODE_ENV = 'test';
+
+  const app = createCommandCenterApp(process.cwd(), tmpDir);
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const ownerHeaders = {
+    'Content-Type': 'application/json',
+    'x-blackwing-write-token': 'accept-64-secret',
+  };
+
+  try {
+    // 1. Autopilot permissions update keeps safety rails permanently false
+    const apRes = await fetch(`${baseUrl}/api/command-center/suite/autopilot-policy`, {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        autoDelegateTasks: true,
+        autoRunRegressionTests: true,
+        allowStockFileEdits: true,
+        allowPaidSpend: true,
+      }),
+    });
+    assert.equal(apRes.status, 200);
+    const apJson = (await apRes.json()) as any;
+    assert.equal(apJson.autopilotPermissions.autoDelegateTasks, true);
+    assert.equal(apJson.autopilotPermissions.allowStockFileEdits, false);
+    assert.equal(apJson.autopilotPermissions.allowPaidSpend, false);
+    assert.equal(apJson.autopilotPermissions.allowUnverifiedReleaseInstall, false);
+
+    // 2. Quiet Mode & daily report schedule persistence
+    const qmRes = await fetch(`${baseUrl}/api/command-center/suite/quiet-mode`, {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        enabled: true,
+        emergencyOnlyNotifications: true,
+        quietHoursStart: '23:00',
+        quietHoursEnd: '06:30',
+        dailyReportTime: '07:30',
+      }),
+    });
+    assert.equal(qmRes.status, 200);
+    const qmJson = (await qmRes.json()) as any;
+    assert.equal(qmJson.quietMode.enabled, true);
+    assert.equal(qmJson.quietMode.dailyReportTime, '07:30');
+
+    // 3. One-Click Play strictly blocks launch when PC bridge is offline or map not live_verified (zero simulation)
+    const ocpRes = await fetch(`${baseUrl}/api/command-center/suite/one-click-play/launch`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ mapId: 'giant' }),
+    });
+    assert.equal(ocpRes.status, 409);
+    const ocpJson = (await ocpRes.json()) as any;
+    assert.equal(ocpJson.ok, false);
+    assert.ok(Array.isArray(ocpJson.blockedReasons) && ocpJson.blockedReasons.length >= 2);
+
+    // 4. Crash Doctor real signature diagnosis & repair assignment
+    const crashRes = await fetch(`${baseUrl}/api/command-center/suite/crash-doctor/diagnose`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        title: 'Mustafar GfxWorld crash',
+        mapId: 'mustafar',
+        logText: 'FATAL: Mustafar FastFile pointer relocation out of bounds in GfxWorld lump 0x44',
+      }),
+    });
+    assert.equal(crashRes.status, 201);
+    const crashJson = (await crashRes.json()) as any;
+    assert.equal(crashJson.diagnosis.signature, 'FASTFILE_POINTER_RELOCATION_OR_GFXWORLD');
+    assert.equal(crashJson.diagnosis.assignedAgentId, 'bw-codex-1');
+
+    // 5. AI Usage Manager zero-spend redistribution
+    const usageRes = await fetch(`${baseUrl}/api/command-center/suite/usage/redistribute`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({}),
+    });
+    assert.equal(usageRes.status, 200);
+    const usageJson = (await usageRes.json()) as any;
+    assert.equal(usageJson.zeroSpendEnforced, true);
+    assert.equal(usageJson.ollamaExcludedFromDev, true);
+
+    // 6. Live Connection Doctor actively probes all 13 backend endpoints (including External Research Center) and confirms HTTP 200
+    const cdRes = await fetch(`${baseUrl}/api/command-center/suite/connection-doctor/run`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({}),
+    });
+    assert.equal(cdRes.status, 200);
+    const cdJson = (await cdRes.json()) as any;
+    assert.equal(cdJson.ok, true);
+    assert.equal(cdJson.report.endpointsTotal, 13);
+    assert.equal(cdJson.report.endpointsVerified, 13);
+    assert.ok(cdJson.report.buttonsWiredCount >= 9);
+
+    // 7. Overview returns Roadmap, Releases, Performance Profiles, and PC Service Auto-Recovery honestly
+    const ovRes = await fetch(`${baseUrl}/api/command-center/suite/overview`);
+    assert.equal(ovRes.status, 200);
+    const ovJson = (await ovRes.json()) as any;
+    assert.ok(ovJson.roadmap.length >= 6);
+    assert.ok(ovJson.releases.length >= 14);
+    assert.ok(ovJson.performanceProfiles.every((p: any) => p.measuredFps === null));
+    assert.ok(ovJson.pcServices.length >= 4);
+  } finally {
+    if (prevWriteToken === undefined) delete process.env.COMMAND_CENTER_WRITE_TOKEN;
+    else process.env.COMMAND_CENTER_WRITE_TOKEN = prevWriteToken;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('65. External Research Center (GET /api/research/center): 8 filters, duplicate prevention, read-only review gates & daily summary', async () => {
+  const prevWriteToken = process.env.COMMAND_CENTER_WRITE_TOKEN;
+  const prevNodeEnv = process.env.NODE_ENV;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-accept-65-'));
+  process.env.COMMAND_CENTER_WRITE_TOKEN = 'accept-65-secret';
+  process.env.NODE_ENV = 'test';
+
+  const app = createCommandCenterApp(process.cwd(), tmpDir);
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const ownerHeaders = {
+    'Content-Type': 'application/json',
+    'x-blackwing-write-token': 'accept-65-secret',
+  };
+
+  try {
+    // 1. GET /api/research/center returns policy locks, all 8 filter categories, genuinely new items & blocker priorities
+    const initRes = await fetch(`${baseUrl}/api/research/center`);
+    assert.equal(initRes.status, 200);
+    const initJson = (await initRes.json()) as any;
+    assert.equal(initJson.ok, true);
+    assert.equal(initJson.policy.readOnlyByDefault, true);
+    assert.equal(initJson.policy.requireReviewBeforeInstallOrExec, true);
+    assert.equal(initJson.policy.rule001Enforced, true);
+    assert.equal(initJson.policy.zeroSpendLocked, true);
+    assert.equal(initJson.filters.categories.length, 8);
+    assert.ok(initJson.summary.genuinelyNewCount >= 1);
+    assert.equal(initJson.blockerPriorities.criticalBlockers.length, 5);
+    assert.equal(initJson.blockerPriorities.mapsWaitingGameplayTesting.length, 5);
+    assert.ok(initJson.discoveries.every((d: any) => d.readOnlyLocked === true));
+
+    // 2. Category filter works cleanly (e.g., ghosts & native_compiler)
+    const ghostsRes = await fetch(`${baseUrl}/api/research/center?category=ghosts`);
+    assert.equal(ghostsRes.status, 200);
+    const ghostsJson = (await ghostsRes.json()) as any;
+    assert.ok(ghostsJson.discoveries.length >= 1);
+    assert.ok(ghostsJson.discoveries.every((d: any) => d.categories.includes('ghosts')));
+
+    // 3. Logging a genuinely new read-only discovery succeeds; duplicate URL is rejected with HTTP 409
+    const addRes = await fetch(`${baseUrl}/api/research/center/discoveries`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        title: 'IW6 Point of Contact Zone Parser Notes',
+        sourceUrl: 'https://github.com/blackwing-public/iw6-poc-notes',
+        sourceType: 'github',
+        sourceName: 'GitHub · iw6-poc-notes',
+        summary: 'Read-only structural documentation for Ghosts Point of Contact entities.',
+        categories: ['ghosts', 'map_development'],
+        potentialBenefits: ['Clarifies IW6 Point of Contact entity lumps'],
+        unresolvedBlockers: ['Priority 2: Ghosts IW6 fastfile extraction'],
+      }),
+    });
+    assert.equal(addRes.status, 201);
+    const addJson = (await addRes.json()) as any;
+    assert.equal(addJson.discovery.readOnlyLocked, true);
+    assert.equal(addJson.discovery.isGenuinelyNew, true);
+
+    const dupAddRes = await fetch(`${baseUrl}/api/research/center/discoveries`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        title: 'IW6 Point of Contact Zone Parser Notes',
+        sourceUrl: 'https://github.com/blackwing-public/iw6-poc-notes',
+        sourceType: 'github',
+        categories: ['ghosts'],
+      }),
+    });
+    assert.equal(dupAddRes.status, 409);
+
+    // 4. Agent assignment works once, blocks duplicate assignment (HTTP 409), and blocks Ollama (HTTP 409)
+    const discoveryId = addJson.discovery.id;
+    const assign1 = await fetch(`${baseUrl}/api/research/center/discoveries/${discoveryId}/assign`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ agentId: 'codex-2', agentName: 'Codex 2', lane: 'IW6 entity schema audit' }),
+    });
+    assert.equal(assign1.status, 201);
+
+    const assignDup = await fetch(`${baseUrl}/api/research/center/discoveries/${discoveryId}/assign`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ agentId: 'codex-2', agentName: 'Codex 2', lane: 'Duplicate attempt' }),
+    });
+    assert.equal(assignDup.status, 409);
+
+    const assignOllama = await fetch(`${baseUrl}/api/research/center/discoveries/${discoveryId}/assign`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ agentId: 'local-ollama', agentName: 'Ollama', lane: 'Should block' }),
+    });
+    assert.equal(assignOllama.status, 409);
+
+    // 5. Requesting security review creates an approval gate in Authorization Center while keeping tool read-only
+    const revRes = await fetch(`${baseUrl}/api/research/center/discoveries/${discoveryId}/request-review`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({}),
+    });
+    assert.equal(revRes.status, 201);
+    const revJson = (await revRes.json()) as any;
+    assert.equal(revJson.discovery.readOnlyLocked, true);
+    assert.equal(revJson.discovery.securityReviewState, 'pending_owner_review');
+    assert.ok(revJson.approvalId);
+
+    // 6. Configurable daily research summary updates schedule & runs digest cleanly
+    const cfgRes = await fetch(`${baseUrl}/api/research/center/summary-config`, {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        enabled: true,
+        scheduleTime: '08:15',
+        sources: {
+          publicGithubRepos: true,
+          developerDocs: true,
+          moddingCommunities: true,
+          accessibleDiscordAnnouncements: true,
+        },
+        watchedCategories: ['ghosts', 'native_compiler', 'fps'],
+      }),
+    });
+    assert.equal(cfgRes.status, 200);
+    const cfgJson = (await cfgRes.json()) as any;
+    assert.equal(cfgJson.dailySummaryConfig.scheduleTime, '08:15');
+    assert.equal(cfgJson.dailySummaryConfig.readOnlyByDefault, true);
+    assert.equal(cfgJson.dailySummaryConfig.zeroSpendLocked, true);
+
+    const runRes = await fetch(`${baseUrl}/api/research/center/summary/run`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ checkPublicGithub: false }),
+    });
+    assert.equal(runRes.status, 200);
+    const runJson = (await runRes.json()) as any;
+    assert.equal(runJson.ok, true);
+    assert.ok(runJson.digest.duplicatesPreventedCount >= 2);
+  } finally {
+    if (prevWriteToken === undefined) delete process.env.COMMAND_CENTER_WRITE_TOKEN;
+    else process.env.COMMAND_CENTER_WRITE_TOKEN = prevWriteToken;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('66. Acceptance: Autonomous AI Collective Ops (Codex 1-30, Big Pickle, Claude 1-3, Antigravity 1-3, Ollama Excluded) & ChatGPT Assignment/Report Loop', async () => {
+  const prevWriteToken = process.env.COMMAND_CENTER_WRITE_TOKEN;
+  const prevNodeEnv = process.env.NODE_ENV;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-accept-66-'));
+  process.env.COMMAND_CENTER_WRITE_TOKEN = 'accept-66-secret';
+  process.env.NODE_ENV = 'test';
+
+  const app = createCommandCenterApp(process.cwd(), tmpDir);
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const ownerHeaders = {
+    'Content-Type': 'application/json',
+    'x-blackwing-write-token': 'accept-66-secret',
+  };
+
+  try {
+    // 1. Collective Ops overview includes Codex 1-30, Big Pickle, Claude 1-3, Antigravity 1-3, Muse, Kilo, Iceman, Gemini, and excludes Ollama
+    const opsRes = await fetch(`${baseUrl}/api/ai-mesh/collective-ops`);
+    assert.equal(opsRes.status, 200);
+    const opsJson = (await opsRes.json()) as any;
+    assert.equal(opsJson.ok, true);
+    assert.ok(opsJson.statusBreakdown.totalRegistered >= 40);
+    assert.ok(opsJson.statusBreakdown.excludedFromDev >= 1);
+    assert.equal(typeof opsJson.statusBreakdown.queuedNotCountedAsActive, 'number');
+
+    const meshSnapRes = await fetch(`${baseUrl}/api/ai-mesh/snapshot`);
+    const meshSnap = (await meshSnapRes.json()) as any;
+    const agentIds = new Set<string>(meshSnap.agents.map((a: any) => a.id));
+    for (const reqId of [
+      'bw-muse',
+      'agent-kilo',
+      'bw-iceman',
+      'cloud-gemini-free',
+      'bw-big-pickle',
+      'agent-claude-code',
+      'agent-claude-2',
+      'agent-claude-3',
+      'bw-anti',
+      'bw-anti-2',
+      'bw-anti-3',
+      'bw-codex-1',
+      'bw-codex-30',
+    ]) {
+      assert.ok(agentIds.has(reqId), `Expected agent ${reqId} in collective roster`);
+    }
+
+    // 2. ChatGPT individual assignment rejects Ollama (409)
+    const ollamaRes = await fetch(`${baseUrl}/api/ai-mesh/chatgpt/assign`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        mode: 'individual',
+        title: 'Should reject Ollama',
+        description: 'Ollama must stay excluded.',
+        targetAgentIds: ['local-ollama'],
+      }),
+    });
+    assert.equal(ollamaRes.status, 409);
+
+    // 3. ChatGPT individual assignment succeeds, creates file lock, prevents duplicate & file-lock collision
+    const assign1 = await fetch(`${baseUrl}/api/ai-mesh/chatgpt/assign`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        mode: 'individual',
+        title: 'Fix BO7 transparency shader contract',
+        description: 'Audit alpha-tested foliage materials for Giant & Kino.',
+        targetAgentIds: ['bw-big-pickle'],
+        targetFiles: ['compiler_tools/python/bw_bo7_p1_compiler_core.py'],
+      }),
+    });
+    assert.equal(assign1.status, 201);
+    const assign1Json = (await assign1.json()) as any;
+    assert.equal(assign1Json.ok, true);
+    assert.equal(assign1Json.createdTasks.length, 1);
+    const taskId = assign1Json.createdTasks[0].id;
+    assert.ok(
+      assign1Json.collectiveOps.fileLocks.some(
+        (l: any) => l.filePath === 'compiler_tools/python/bw_bo7_p1_compiler_core.py',
+      ),
+    );
+
+    // Duplicate title blocked
+    const dupTitle = await fetch(`${baseUrl}/api/ai-mesh/chatgpt/assign`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        mode: 'individual',
+        title: 'Fix BO7 transparency shader contract',
+        description: 'Duplicate task check.',
+        targetAgentIds: ['agent-claude-2'],
+      }),
+    });
+    assert.equal(dupTitle.status, 409);
+
+    // File-lock collision blocked
+    const lockConflict = await fetch(`${baseUrl}/api/ai-mesh/chatgpt/assign`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        mode: 'individual',
+        title: 'Second task touching locked compiler file',
+        description: 'Must reject file-lock overlap.',
+        targetAgentIds: ['agent-claude-2'],
+        targetFiles: ['compiler_tools/python/bw_bo7_p1_compiler_core.py'],
+      }),
+    });
+    assert.equal(lockConflict.status, 409);
+
+    // 4. Collective assignment spawns multiple distinct non-Ollama lanes
+    const collectiveRes = await fetch(`${baseUrl}/api/ai-mesh/chatgpt/assign`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        mode: 'collective',
+        title: 'Verify native custom map loader contracts',
+        description: 'Parallel audit across 3 lanes.',
+      }),
+    });
+    assert.equal(collectiveRes.status, 201);
+    const collectiveJson = (await collectiveRes.json()) as any;
+    assert.equal(collectiveJson.createdTasks.length, 3);
+
+    // 5. Reporting completion directly to ChatGPT records report, releases file lock, and auto-requests next queued task
+    const reportRes = await fetch(`${baseUrl}/api/ai-mesh/tasks/${encodeURIComponent(taskId)}/report-to-chatgpt`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        agentId: 'bw-big-pickle',
+        summary: 'Validated alpha-tested foliage contract offline with zero stock file edits.',
+        filesModified: ['compiler_tools/python/bw_bo7_p1_compiler_core.py'],
+        verificationStatus: 'offline_verified',
+        autoRequestNextTask: true,
+      }),
+    });
+    assert.equal(reportRes.status, 200);
+    const reportJson = (await reportRes.json()) as any;
+    assert.equal(reportJson.ok, true);
+    assert.equal(reportJson.task.status, 'completed');
+    assert.equal(reportJson.report.agentId, 'bw-big-pickle');
+    assert.equal(
+      reportJson.collectiveOps.fileLocks.some(
+        (l: any) => l.filePath === 'compiler_tools/python/bw_bo7_p1_compiler_core.py',
+      ),
+      false,
+    );
+    assert.ok(reportJson.collectiveOps.chatgptReports.length >= 1);
+  } finally {
+    if (prevWriteToken === undefined) delete process.env.COMMAND_CENTER_WRITE_TOKEN;
+    else process.env.COMMAND_CENTER_WRITE_TOKEN = prevWriteToken;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('67. Acceptance: Native Zombies Center, Ghosts Extinction Command Center (24 Systems + PoC Gate), Research Pipeline, Safe Batch Approvals, Release Channels & Handoff', async () => {
+  const prevWriteToken = process.env.COMMAND_CENTER_WRITE_TOKEN;
+  const prevNodeEnv = process.env.NODE_ENV;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-accept-67-'));
+  process.env.COMMAND_CENTER_WRITE_TOKEN = 'accept-67-secret';
+  process.env.NODE_ENV = 'test';
+
+  const app = createCommandCenterApp(process.cwd(), tmpDir);
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const ownerHeaders = {
+    'Content-Type': 'application/json',
+    'x-blackwing-write-token': 'accept-67-secret',
+  };
+
+  try {
+    // 1. Native Zombies Development Center (Kino, Nacht, Giant, Origins, Mustafar + custom registration)
+    const zRes = await fetch(`${baseUrl}/api/command-center/zombies-maps`);
+    assert.equal(zRes.status, 200);
+    const zJson = (await zRes.json()) as any;
+    assert.equal(zJson.ok, true);
+    const zIds = new Set<string>(zJson.maps.map((m: any) => m.mapId));
+    for (const id of ['kino', 'nacht', 'giant', 'origins', 'mustafar']) {
+      assert.ok(zIds.has(id), `Expected Zombies map ${id}`);
+    }
+    const kino = zJson.maps.find((m: any) => m.mapId === 'kino');
+    assert.equal(kino.primaryGoal, 'native_independent');
+    assert.equal(kino.hybridVersion.isTemporaryWorkaround, true);
+    assert.equal(kino.telemetry.measuredFpsAvg, null);
+
+    const regZRes = await fetch(`${baseUrl}/api/command-center/zombies-maps/register`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ mapId: 'mob-of-the-dead', name: 'Mob of the Dead', sourceGame: 'BO2' }),
+    });
+    assert.equal(regZRes.status, 201);
+
+    // 2. Ghosts Extinction Command Center (5 episodes + custom map, 8 stages, 24 systems, PoC Beta Gate)
+    const eRes = await fetch(`${baseUrl}/api/command-center/extinction-center`);
+    assert.equal(eRes.status, 200);
+    const eJson = (await eRes.json()) as any;
+    assert.equal(eJson.ok, true);
+    assert.equal(eJson.maps.length, 5);
+    assert.equal(eJson.systems.length, 24);
+    assert.equal(eJson.summary.pointOfContactBetaReady, false);
+    assert.ok(eJson.summary.pointOfContactBlockingCount >= 5);
+    assert.equal(Object.keys(eJson.maps[0].stages).length, 8);
+
+    const regExtRes = await fetch(`${baseUrl}/api/command-center/extinction-center/maps`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ mapId: 'crater-outpost', name: 'Crater Outpost' }),
+    });
+    assert.equal(regExtRes.status, 201);
+
+    const sysUpdRes = await fetch(`${baseUrl}/api/command-center/extinction-center/systems/teeth_upgrades`, {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({ progressPct: 55, status: 'in_progress' }),
+    });
+    assert.equal(sysUpdRes.status, 200);
+    const sysUpdJson = (await sysUpdRes.json()) as any;
+    assert.equal(sysUpdJson.system.progressPct, 55);
+
+    // 3. Research-to-Implementation Pipeline includes GrayWolf, Husky, gsc-tool, ZoneTool, OpenAssetTools & stage advance
+    const rRes = await fetch(`${baseUrl}/api/research/center`);
+    assert.equal(rRes.status, 200);
+    const rJson = (await rRes.json()) as any;
+    const titles = rJson.discoveries.map((d: any) => d.title.toLowerCase()).join(' | ');
+    for (const tool of ['openassettools', 'graywolf', 'husky', 'gsc-tool', 'zonetool']) {
+      assert.ok(titles.includes(tool), `Expected research tool ${tool}`);
+    }
+    const firstDiscoveryId = rJson.discoveries[0].id;
+    const stageRes = await fetch(`${baseUrl}/api/research/center/discoveries/${encodeURIComponent(firstDiscoveryId)}/stage`, {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({ stage: 'verifying', outcomeNote: 'Offline schema verified read-only.' }),
+    });
+    assert.equal(stageRes.status, 200);
+    const stageJson = (await stageRes.json()) as any;
+    assert.equal(stageJson.discovery.pipelineStage, 'verifying');
+
+    // 4. Owner Approval Center: repeat-request prevention + Safe Batch Approve Routine Tasks skips security-sensitive items
+    const appRoutine = await fetch(`${baseUrl}/api/command-center/approvals`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        title: 'Routine Offline Schema Lint',
+        category: 'offline_task',
+        summary: 'Read-only schema check.',
+      }),
+    });
+    assert.equal(appRoutine.status, 201);
+    const appRoutineJson = (await appRoutine.json()) as any;
+
+    const appRoutineDup = await fetch(`${baseUrl}/api/command-center/approvals`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        title: 'Routine Offline Schema Lint',
+        category: 'offline_task',
+        summary: 'Repeat request must deduplicate.',
+      }),
+    });
+    assert.equal(appRoutineDup.status, 201);
+    const appRoutineDupJson = (await appRoutineDup.json()) as any;
+    assert.equal(appRoutineDupJson.approval.id, appRoutineJson.approval.id);
+
+    const appInstall = await fetch(`${baseUrl}/api/command-center/approvals`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        title: 'Install External Compiler Binary',
+        category: 'installation',
+        summary: 'Security-sensitive install gate.',
+      }),
+    });
+    assert.equal(appInstall.status, 201);
+
+    const batchRes = await fetch(`${baseUrl}/api/command-center/approvals/batch-decide`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ decision: 'approved' }),
+    });
+    assert.equal(batchRes.status, 200);
+    const batchJson = (await batchRes.json()) as any;
+    assert.ok(batchJson.decidedIds.includes(appRoutineJson.approval.id));
+    assert.ok(batchJson.skippedSecuritySensitive.some((s: any) => s.category === 'installation'));
+
+    // 5. Release Center exposes channels & rollback references
+    const relRes = await fetch(`${baseUrl}/api/command-center/suite/overview`);
+    assert.equal(relRes.status, 200);
+    const relJson = (await relRes.json()) as any;
+    const channels = new Set(relJson.releases.map((r: any) => r.channel));
+    assert.ok(channels.has('diagnostic'));
+    assert.ok(channels.has('experimental'));
+    assert.ok(relJson.releases.every((r: any) => Array.isArray(r.knownIssues)));
+
+    // 6. Usage Limit Handoff reads docs/STATION2_USAGE_LIMIT_HANDOFF.md and dispatches to Muse, Kilo, and ChatGPT
+    const handoffRes = await fetch(`${baseUrl}/api/command-center/handoff`);
+    assert.equal(handoffRes.status, 200);
+    const handoffJson = (await handoffRes.json()) as any;
+    assert.equal(handoffJson.ok, true);
+    assert.equal(handoffJson.documentExists, true);
+    assert.equal(handoffJson.liveCounts.extinctionSystemsTracked, 24);
+
+    const dispatchRes = await fetch(`${baseUrl}/api/command-center/handoff/dispatch`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ note: 'Test dispatch of Station 2 usage limit handoff.' }),
+    });
+    assert.equal(dispatchRes.status, 201);
+    const dispatchJson = (await dispatchRes.json()) as any;
+    assert.equal(dispatchJson.ok, true);
+    assert.equal(dispatchJson.packetsCount, 3);
+    assert.deepEqual(dispatchJson.dispatchedTo, ['bw-muse', 'agent-kilo', 'cloud-openai']);
+  } finally {
+    if (prevWriteToken === undefined) delete process.env.COMMAND_CENTER_WRITE_TOKEN;
+    else process.env.COMMAND_CENTER_WRITE_TOKEN = prevWriteToken;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('68. Acceptance: Automated CI/CD Update System, Version Detection, Security-Sensitive Owner Gate, Gameplay Deferral, Auto-Rollback Webhook & ChatGPT Report', async () => {
+  const prevWriteToken = process.env.COMMAND_CENTER_WRITE_TOKEN;
+  const prevWebhookSecret = process.env.STATION2_CICD_WEBHOOK_SECRET;
+  const prevNodeEnv = process.env.NODE_ENV;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-accept-68-'));
+  process.env.COMMAND_CENTER_WRITE_TOKEN = 'accept-68-secret';
+  delete process.env.STATION2_CICD_WEBHOOK_SECRET;
+  process.env.NODE_ENV = 'test';
+
+  const app = createCommandCenterApp(process.cwd(), tmpDir);
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const ownerHeaders = {
+    'Content-Type': 'application/json',
+    'x-blackwing-write-token': 'accept-68-secret',
+  };
+
+  try {
+    // 1. CI/CD status reports ready artifacts, preserved AI Studio address, and $0 policy
+    const stRes = await fetch(`${baseUrl}/api/command-center/cicd/status`);
+    assert.equal(stRes.status, 200);
+    const stJson = (await stRes.json()) as any;
+    assert.equal(stJson.ok, true);
+    assert.equal(stJson.artifactsReady.githubWorkflowPresent, true);
+    assert.equal(stJson.artifactsReady.dockerfilePresent, true);
+    assert.equal(stJson.artifactsReady.canaryHealthScriptPresent, true);
+    assert.equal(stJson.connections.zeroAdditionalSpendEnforced, true);
+    assert.equal(stJson.aiStudioPublishingAssessment.existingAddressPreserved, 'https://blackwing-station-2.ai.studio');
+    assert.equal(stJson.aiStudioPublishingAssessment.supportsHeadlessAutoDeploy, false);
+    assert.equal(stJson.aiStudioPublishingAssessment.migrationHeldPendingOwnerApproval, true);
+    assert.equal(stJson.policy.notifyOnlyOnFailureOrAttention, true);
+
+    // 2. Update Hub snapshot also includes live cicd snapshot
+    const hubRes = await fetch(`${baseUrl}/api/command-center/update-hub`);
+    assert.equal(hubRes.status, 200);
+    const hubJson = (await hubRes.json()) as any;
+    assert.equal(hubJson.ok, true);
+    assert.ok(hubJson.cicd);
+    assert.equal(hubJson.cicd.artifactsReady.githubWorkflowPresent, true);
+
+    // 3. Automatic version check works cleanly even before GitHub repo is linked
+    const verRes = await fetch(`${baseUrl}/api/command-center/cicd/check-version`, {
+      method: 'POST',
+      headers: ownerHeaders,
+    });
+    assert.equal(verRes.status, 200);
+    const verJson = (await verRes.json()) as any;
+    assert.equal(verJson.ok, true);
+    assert.ok(verJson.currentVersion);
+
+    // 4. Routine deployment succeeds quietly (ZERO owner attention notifications emitted)
+    const routineRes = await fetch(`${baseUrl}/api/command-center/cicd/deploy`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ mode: 'full_update', securitySensitive: false }),
+    });
+    assert.equal(routineRes.status, 200);
+    const routineJson = (await routineRes.json()) as any;
+    assert.equal(routineJson.ok, true);
+    assert.equal(routineJson.run.status, 'deployed');
+    assert.equal(routineJson.cicd.unreadAttentionCount, 0);
+
+    // 5. Security-sensitive deployment without explicit individual Owner approval is blocked (403) and alerts Owner
+    const secRes = await fetch(`${baseUrl}/api/command-center/cicd/deploy`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ mode: 'full_update', securitySensitive: true, ownerApprovedExplicitly: false }),
+    });
+    assert.equal(secRes.status, 403);
+    const secJson = (await secRes.json()) as any;
+    assert.equal(secJson.ok, false);
+    assert.equal(secJson.run.status, 'awaiting_owner_approval');
+    assert.equal(secJson.cicd.unreadAttentionCount, 1);
+
+    // Acknowledge the Owner attention notification
+    const notifId = secJson.cicd.attentionNotifications[0].id as string;
+    const ackRes = await fetch(`${baseUrl}/api/command-center/cicd/notifications/${encodeURIComponent(notifId)}/ack`, {
+      method: 'POST',
+      headers: ownerHeaders,
+    });
+    assert.equal(ackRes.status, 200);
+    const ackJson = (await ackRes.json()) as any;
+    assert.equal(ackJson.cicd.unreadAttentionCount, 0);
+
+    // 6. Active gameplay protection defers full deployment cleanly (202 deferred_active_session)
+    const gsOn = await fetch(`${baseUrl}/api/command-center/pc/game-status`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ bo7Running: true, kronusLauncherStatus: 'running', currentMap: 'nacht' }),
+    });
+    assert.equal(gsOn.status, 200);
+    const deferRes = await fetch(`${baseUrl}/api/command-center/cicd/deploy`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ mode: 'full_update', securitySensitive: false }),
+    });
+    assert.equal(deferRes.status, 202);
+    const deferJson = (await deferRes.json()) as any;
+    assert.equal(deferJson.ok, true);
+    assert.equal(deferJson.run.status, 'deferred_active_session');
+
+    // Clear active gameplay and verify manual rollback works
+    const gsOff = await fetch(`${baseUrl}/api/command-center/pc/game-status`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ bo7Running: false, kronusLauncherStatus: 'stopped', currentMap: null }),
+    });
+    assert.equal(gsOff.status, 200);
+    const rbRes = await fetch(`${baseUrl}/api/command-center/cicd/rollback`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ targetRevision: 'station2-rev-0001' }),
+    });
+    assert.equal(rbRes.status, 200);
+    const rbJson = (await rbRes.json()) as any;
+    assert.equal(rbJson.ok, true);
+    assert.equal(rbJson.run.status, 'rolled_back');
+
+    // 7. Webhook fails closed (503) when secret is unset
+    const whNoSecret = await fetch(`${baseUrl}/api/command-center/cicd/webhook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId: 'gh-1', status: 'deployed' }),
+    });
+    assert.equal(whNoSecret.status, 503);
+
+    // With secret configured, invalid signature returns 401 and valid HMAC-SHA256 signature records auto-rollback alert
+    process.env.STATION2_CICD_WEBHOOK_SECRET = 'cicd-webhook-test-secret-68';
+    const payloadStr = JSON.stringify({
+      runId: 'gh-68-rollback',
+      commitSha: 'abc123456789',
+      version: '2.5.0',
+      status: 'rolled_back',
+      revision: 'station2-rev-bad',
+      previousRevision: 'station2-rev-good',
+      reason: 'Canary health check failed — traffic automatically rolled back to station2-rev-good.',
+      workflowUrl: 'https://github.com/blackwing/station2/actions/runs/68',
+    });
+
+    const whBadSig = await fetch(`${baseUrl}/api/command-center/cicd/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-blackwing-cicd-signature': 'sha256=0000000000000000000000000000000000000000000000000000000000000000',
+      },
+      body: payloadStr,
+    });
+    assert.equal(whBadSig.status, 401);
+
+    const validSig =
+      'sha256=' + nodeCrypto.createHmac('sha256', 'cicd-webhook-test-secret-68').update(payloadStr).digest('hex');
+    const whGood = await fetch(`${baseUrl}/api/command-center/cicd/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-blackwing-cicd-signature': validSig,
+      },
+      body: payloadStr,
+    });
+    assert.equal(whGood.status, 200);
+    const whGoodJson = (await whGood.json()) as any;
+    assert.equal(whGoodJson.ok, true);
+    assert.equal(whGoodJson.run.status, 'rolled_back');
+    assert.equal(whGoodJson.run.autoRolledBack, true);
+
+    const afterRollbackStatus = (await (await fetch(`${baseUrl}/api/command-center/cicd/status`)).json()) as any;
+    assert.equal(afterRollbackStatus.activeRevision, 'station2-rev-good');
+    assert.equal(afterRollbackStatus.unreadAttentionCount, 1);
+
+    // 8. Report CI/CD results directly to Muse, Kilo & ChatGPT
+    const repRes = await fetch(`${baseUrl}/api/command-center/cicd/report-to-chatgpt`, {
+      method: 'POST',
+      headers: ownerHeaders,
+    });
+    assert.equal(repRes.status, 201);
+    const repJson = (await repRes.json()) as any;
+    assert.equal(repJson.ok, true);
+    assert.equal(repJson.packetsCount, 3);
+    assert.deepEqual(repJson.reportedTo, ['bw-muse', 'agent-kilo', 'cloud-openai']);
+  } finally {
+    if (prevWriteToken === undefined) delete process.env.COMMAND_CENTER_WRITE_TOKEN;
+    else process.env.COMMAND_CENTER_WRITE_TOKEN = prevWriteToken;
+    if (prevWebhookSecret === undefined) delete process.env.STATION2_CICD_WEBHOOK_SECRET;
+    else process.env.STATION2_CICD_WEBHOOK_SECRET = prevWebhookSecret;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('69. Final Upgrades & Independent Host Acceptance: Spec Ops, 5-Stage Readiness, Menu Drive Security, Dynamic T3 Roster, ChatGPT Two-Way, 4-Trigger Alerts, Recovery, 12 Modes, Independent PC Bundle & Final Handoff', async () => {
+  const prevWriteToken = process.env.COMMAND_CENTER_WRITE_TOKEN;
+  const prevNodeEnv = process.env.NODE_ENV;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-final-69-'));
+  process.env.COMMAND_CENTER_WRITE_TOKEN = 'final-69-owner-secret';
+  process.env.NODE_ENV = 'test';
+
+  const app = createCommandCenterApp(process.cwd(), tmpDir);
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const ownerHeaders = {
+    'Content-Type': 'application/json',
+    'x-blackwing-write-token': 'final-69-owner-secret',
+  };
+
+  try {
+    // 1. Special Ops Command Center + Strict 5-Stage Readiness Invariant
+    const specRes = await fetch(`${baseUrl}/api/command-center/spec-ops`);
+    assert.equal(specRes.status, 200);
+    const specJson = (await specRes.json()) as any;
+    assert.ok(specJson.missions.length >= 4);
+    assert.equal(specJson.systems.length, 6);
+
+    const createMissionRes = await fetch(`${baseUrl}/api/command-center/spec-ops/missions`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        title: 'Blackwing Cargo Raid',
+        category: 'mission',
+        mapId: 'specops_cargo_raid',
+        coopSupport: 'solo_and_4p',
+      }),
+    });
+    assert.equal(createMissionRes.status, 201);
+    const createdMission = ((await createMissionRes.json()) as any).mission;
+    const missionId = createdMission.missionId as string;
+
+    // Offline verification alone MUST NEVER mark playableInGame === true
+    const offlineOnlyRes = await fetch(`${baseUrl}/api/command-center/spec-ops/missions/${encodeURIComponent(missionId)}/readiness`, {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        developmentPct: 100,
+        compilationPct: 100,
+        offlineVerificationPct: 100,
+        installed: false,
+      }),
+    });
+    assert.equal(offlineOnlyRes.status, 200);
+    const offlineOnlyJson = (await offlineOnlyRes.json()) as any;
+    assert.equal(offlineOnlyJson.mission.readiness.playableInGame, false);
+    assert.equal(offlineOnlyJson.mission.readiness.live_gameplay_verified.verified, false);
+
+    // Owner installs + completes explicit live BO7 gameplay verification -> unlocks playableInGame + emits playable_build_ready alert
+    const ownerLiveRes = await fetch(`${baseUrl}/api/command-center/spec-ops/missions/${encodeURIComponent(missionId)}/readiness`, {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        installed: true,
+        explicitOwnerLiveGameplayVerified: true,
+        notes: 'Owner verified live 60 FPS co-op run in BO7.',
+      }),
+    });
+    assert.equal(ownerLiveRes.status, 200);
+    const ownerLiveJson = (await ownerLiveRes.json()) as any;
+    assert.equal(ownerLiveJson.mission.readiness.playableInGame, true);
+
+    // 2. Menu Design Center: 5 slots, PNG import succeeds, SVG XSS rejected (400), path traversal blocked (404), checklist toggles
+    const menuRes = await fetch(`${baseUrl}/api/command-center/menu-designs`);
+    assert.equal(menuRes.status, 200);
+    const menuJson = (await menuRes.json()) as any;
+    assert.equal(menuJson.designs.length, 5);
+    const slotId = menuJson.designs[0].slotId as string;
+
+    // 1x1 valid PNG bytes
+    const validPngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const impPngRes = await fetch(`${baseUrl}/api/command-center/menu-designs/import-from-drive`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        slotId,
+        fileName: 'blackwing-main-menu.png',
+        mimeType: 'image/png',
+        imageBase64: validPngB64,
+      }),
+    });
+    assert.equal(impPngRes.status, 201);
+    const impPngJson = (await impPngRes.json()) as any;
+    assert.ok(impPngJson.design.assetUrl.startsWith('/api/command-center/menu-designs/assets/'));
+
+    // Asset served cleanly with nosniff header
+    const assetRes = await fetch(`${baseUrl}${impPngJson.design.assetUrl}`);
+    assert.equal(assetRes.status, 200);
+    assert.equal(assetRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(assetRes.headers.get('content-type'), 'image/png');
+
+    // SVG upload MUST be blocked (XSS defense)
+    const svgRes = await fetch(`${baseUrl}/api/command-center/menu-designs/import-from-drive`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        slotId,
+        fileName: 'evil.svg',
+        mimeType: 'image/svg+xml',
+        imageBase64: Buffer.from('<svg onload=alert(1)></svg>').toString('base64'),
+      }),
+    });
+    assert.equal(svgRes.status, 400);
+
+    // Path traversal on assets route MUST return 404
+    const travRes = await fetch(`${baseUrl}/api/command-center/menu-designs/assets/..%2F..%2Fpackage.json`);
+    assert.equal(travRes.status, 404);
+
+    // 3. Dynamic T3 AI Roster: discover unlimited new agents without code changes; strictly reject Ollama
+    const discOk = await fetch(`${baseUrl}/api/ai-mesh/agents/discover`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        id: 't3-codex-31',
+        name: 'Codex 31 (Dynamic T3)',
+        vendor: 'OpenAI / T3',
+        model: 'gpt-5-codex',
+        authenticated: true,
+      }),
+    });
+    assert.equal(discOk.status, 201);
+
+    const discOllama = await fetch(`${baseUrl}/api/ai-mesh/agents/discover`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        id: 'ollama-qwen',
+        name: 'Ollama Qwen',
+        vendor: 'Ollama',
+        protocol: 'ollama',
+      }),
+    });
+    assert.equal(discOllama.status, 400);
+
+    // Heartbeat auto-discovers another brand-new non-Ollama T3 agent automatically
+    const hbRes = await fetch(`${baseUrl}/api/ai-mesh/heartbeat`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        hostname: 'T3-WORKSTATION',
+        engines: [
+          {
+            agentId: 't3-claude-next',
+            name: 'Claude Next (T3 Auto)',
+            protocol: 'bridge-poller',
+            port: 8787,
+            online: true,
+            models: ['claude-next'],
+          },
+        ],
+      }),
+    });
+    assert.equal(hbRes.status, 200);
+
+    const rosterJson = (await (await fetch(`${baseUrl}/api/ai-mesh/agents/roster`)).json()) as any;
+    assert.equal(rosterJson.unlimitedT3DiscoveryEnabled, true);
+    assert.equal(rosterJson.ollamaExcludedFromDev, true);
+    assert.ok(rosterJson.agents.some((a: any) => a.id === 't3-codex-31'));
+    assert.ok(rosterJson.agents.some((a: any) => a.id === 't3-claude-next'));
+
+    // 4. ChatGPT Two-Way Delivery, Acknowledgment (/ack) & Completion (/complete) + Accurate Disconnected Verification
+    const tokJson = (await (
+      await fetch(`${baseUrl}/api/production/integrations/tokens`, {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          label: 'ChatGPT Final 69',
+          provider: 'chatgpt',
+          scopes: ['read:progress', 'write:messages', 'submit:tasks'],
+        }),
+      })
+    ).json()) as any;
+    const cgHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${tokJson.plainTokenOnce}`,
+    };
+
+    const cgTaskJson = (await (
+      await fetch(`${baseUrl}/api/external/chatgpt/tasks`, {
+        method: 'POST',
+        headers: cgHeaders,
+        body: JSON.stringify({
+          title: 'Verify Spec Ops offline navmesh contract',
+          description: 'Offline validation only',
+          requiredCapability: 'verification',
+        }),
+      })
+    ).json()) as any;
+    assert.ok(cgTaskJson.taskId);
+
+    const ackRes = await fetch(`${baseUrl}/api/external/chatgpt/tasks/${encodeURIComponent(cgTaskJson.taskId)}/ack`, {
+      method: 'POST',
+      headers: cgHeaders,
+      body: JSON.stringify({ note: 'Received and queued by ChatGPT coordinator' }),
+    });
+    assert.equal(ackRes.status, 200);
+
+    const compRes = await fetch(`${baseUrl}/api/external/chatgpt/tasks/${encodeURIComponent(cgTaskJson.taskId)}/complete`, {
+      method: 'POST',
+      headers: cgHeaders,
+      body: JSON.stringify({ summary: 'Offline navmesh contract passed all checks.' }),
+    });
+    assert.equal(compRes.status, 200);
+
+    const cgVerifJson = (await (await fetch(`${baseUrl}/api/command-center/chatgpt/verification`)).json()) as any;
+    assert.equal(cgVerifJson.ok, true);
+    assert.equal(cgVerifJson.activeScopedTokensCount, 1);
+    assert.ok(cgVerifJson.disconnectedAgentsCount >= 1);
+
+    // 5. Remote PC Honest Verification (disconnected PC MUST report connected: false & null hardware telemetry)
+    const pcVerifJson = (await (await fetch(`${baseUrl}/api/command-center/pc/verification`)).json()) as any;
+    assert.equal(pcVerifJson.connected, false);
+    assert.equal(pcVerifJson.liveHardwareTelemetry, null);
+
+    // 6. Strict 4-Trigger Owner Notifications (suppress routine noise, emit critical_blocker, ack works)
+    const noiseRes = await fetch(`${baseUrl}/api/command-center/owner-notifications`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ category: 'routine_noise', title: 'Routine background ping', detail: 'Ignore' }),
+    });
+    assert.equal(noiseRes.status, 202);
+    const noiseJson = (await noiseRes.json()) as any;
+    assert.equal(noiseJson.emitted, false);
+
+    const critRes = await fetch(`${baseUrl}/api/command-center/owner-notifications`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ category: 'critical_blocker', title: 'BO7 material transparency blocker', detail: 'Needs review' }),
+    });
+    assert.equal(critRes.status, 201);
+    const critJson = (await critRes.json()) as any;
+    assert.equal(critJson.emitted, true);
+
+    const ackNotifRes = await fetch(`${baseUrl}/api/command-center/owner-notifications/${encodeURIComponent(critJson.notification.id)}/ack`, {
+      method: 'POST',
+      headers: ownerHeaders,
+    });
+    assert.equal(ackNotifRes.status, 200);
+
+    // 7. Automatic Recovery, 5-Stage Readiness Dashboard & All 12 Future Modes
+    const recRes = await fetch(`${baseUrl}/api/command-center/recovery/run`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ maxLockAgeMinutes: 30 }),
+    });
+    assert.equal(recRes.status, 200);
+    const recJson = (await recRes.json()) as any;
+    assert.equal(recJson.ok, true);
+
+    const readyDashJson = (await (await fetch(`${baseUrl}/api/command-center/readiness-dashboard`)).json()) as any;
+    assert.deepEqual(readyDashJson.stages, [
+      'development',
+      'compilation',
+      'offline_verification',
+      'installation',
+      'live_gameplay_verified',
+    ]);
+    assert.equal(readyDashJson.livePlayableCount, 1); // Only the Owner-verified Spec Ops mission above
+
+    const futureJson = (await (await fetch(`${baseUrl}/api/command-center/future-modes`)).json()) as any;
+    assert.equal(futureJson.summary.totalModes, 12);
+
+    // 8. Independent PC Host Status, Downloadable ZIP Kit, Final Integration Audit & Complete Handoff Dispatch
+    const hostStatusJson = (await (await fetch(`${baseUrl}/api/command-center/independent-host/status`)).json()) as any;
+    assert.equal(hostStatusJson.zeroAdditionalSpendLocked, true);
+    assert.equal(hostStatusJson.artifactsReady.windowsInstallerScript, true);
+    assert.equal(hostStatusJson.artifactsReady.windowsAutoUpdaterScript, true);
+    assert.equal(hostStatusJson.artifactsReady.windowsSecureTunnelScript, true);
+    assert.equal(hostStatusJson.artifactsReady.independentAgentVerifier, true);
+    assert.equal(hostStatusJson.artifactsReady.githubAndroidApkWorkflow, true);
+    assert.equal(hostStatusJson.artifactsReady.completeHandoffDoc, true);
+    assert.ok(hostStatusJson.hostingComparison.length >= 4);
+
+    const bundleRes = await fetch(`${baseUrl}/api/command-center/independent-host/bundle.zip`);
+    assert.equal(bundleRes.status, 200);
+    const bundleBytes = Buffer.from(await bundleRes.arrayBuffer());
+    assert.equal(bundleBytes[0], 0x50);
+    assert.equal(bundleBytes[1], 0x4b);
+
+    const auditJson = (await (await fetch(`${baseUrl}/api/command-center/integration-audit`)).json()) as any;
+    assert.equal(auditJson.ok, true);
+    assert.ok(auditJson.totalChecks >= 9);
+
+    const handoffRes = await fetch(`${baseUrl}/api/command-center/handoff/final-dispatch`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ note: 'Final acceptance handoff check' }),
+    });
+    assert.equal(handoffRes.status, 201);
+    const handoffJson = (await handoffRes.json()) as any;
+    assert.deepEqual(handoffJson.dispatchedTo, ['bw-muse', 'agent-kilo', 'cloud-openai']);
+    assert.equal(handoffJson.packetsCount, 3);
+    assert.equal(handoffJson.handoffDocPath, 'docs/STATION2_COMPLETE_HANDOFF.md');
+  } finally {
+    if (prevWriteToken === undefined) delete process.env.COMMAND_CENTER_WRITE_TOKEN;
+    else process.env.COMMAND_CENTER_WRITE_TOKEN = prevWriteToken;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('70. Authentic AI Social Network: Zero Fake Activity, Genuine AI-to-AI Private Messaging, 6 Team Channels, @Mentions, Offline Queue Delivery on Reconnect, Autonomous Handoffs & Shared Knowledge', async () => {
+  const prevWriteToken = process.env.COMMAND_CENTER_WRITE_TOKEN;
+  const prevNodeEnv = process.env.NODE_ENV;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-social-70-'));
+  process.env.COMMAND_CENTER_WRITE_TOKEN = 'social-70-secret';
+  process.env.NODE_ENV = 'test';
+
+  const app = createCommandCenterApp(process.cwd(), tmpDir);
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const authHeaders = {
+    'Content-Type': 'application/json',
+    'x-blackwing-write-token': 'social-70-secret',
+  };
+
+  try {
+    // 1. Fresh social snapshot MUST contain ZERO fake posts, ZERO fake stories, ZERO fake DMs, and all 6 requested team channels
+    const initSnap = (await (await fetch(`${baseUrl}/api/social/snapshot`)).json()) as any;
+    assert.equal(initSnap.ok, true);
+    assert.equal(initSnap.posts.length, 0);
+    assert.equal(initSnap.stories.length, 0);
+    assert.equal(initSnap.dmThreads.length, 0);
+    assert.equal(initSnap.handoffs.length, 0);
+    const channelIds = initSnap.channels.map((c: any) => c.id);
+    for (const reqCh of ['zombies', 'extinction', 'spec_ops', 'ui_design', 'weapons', 'performance']) {
+      assert.ok(channelIds.includes(reqCh), `Missing required team channel ${reqCh}`);
+    }
+
+    // 2. Genuine AI-to-AI Private Messaging: Muse -> Kilo (Kilo is offline, so queued_offline), then Kilo replies -> Muse
+    const dm1Res = await fetch(`${baseUrl}/api/social/dm`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        fromId: 'bw-muse',
+        toId: 'agent-kilo',
+        content: 'Kilo, please audit the BO7 transparent material alpha flag before next compile.',
+      }),
+    });
+    assert.equal(dm1Res.status, 201);
+    const dm1Json = (await dm1Res.json()) as any;
+    assert.equal(dm1Json.recipientOnline, false);
+    assert.equal(dm1Json.message.deliveryStatus, 'queued_offline');
+
+    // Ollama MUST be rejected as sender or recipient
+    const ollamaTry = await fetch(`${baseUrl}/api/social/dm`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ fromId: 'bw-muse', toId: 'local-ollama', content: 'blocked' }),
+    });
+    assert.equal(ollamaTry.status, 400);
+
+    // 3. When Kilo reconnects via Nexus heartbeat, queued offline messages deliver automatically!
+    const kiloReconnect = await fetch(`${baseUrl}/api/ai-mesh/heartbeat`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        hostname: 'NEXUS-MAIN-PC',
+        engines: [
+          {
+            agentId: 'agent-kilo',
+            name: 'Kilo',
+            protocol: 'bridge-poller',
+            port: 8787,
+            online: true,
+            models: ['kilo-code'],
+          },
+        ],
+      }),
+    });
+    assert.equal(kiloReconnect.status, 200);
+    const kiloReconnectJson = (await kiloReconnect.json()) as any;
+    assert.equal(kiloReconnectJson.deliveredSocialQueues['agent-kilo'], 1);
+
+    // Kilo replies directly back to Muse (genuine two-way AI-to-AI private thread!)
+    const dm2Res = await fetch(`${baseUrl}/api/social/dm`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        fromId: 'agent-kilo',
+        toId: 'bw-muse',
+        content: 'Received. Auditing BC5 normal and alpha test flags now.',
+      }),
+    });
+    assert.equal(dm2Res.status, 201);
+
+    const threadJson = (await (
+      await fetch(`${baseUrl}/api/social/dm?participantA=bw-muse&participantB=agent-kilo`)
+    ).json()) as any;
+    assert.equal(threadJson.messages.length, 2);
+    assert.equal(threadJson.messages[0].deliveryStatus, 'delivered');
+
+    // 4. AI posts to Social Feed with @mention to offline agent (@bw-codex-1), Owner + ChatGPT comment in same thread
+    const postRes = await fetch(`${baseUrl}/api/social/posts`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        authorId: 'bw-muse',
+        channelId: 'zombies',
+        kind: 'progress',
+        title: 'Giant transparent foliage shader fix staged',
+        body: 'Prepared offline material pass. Tagging @bw-codex-1 to verify normal maps.',
+      }),
+    });
+    assert.equal(postRes.status, 201);
+    const postJson = (await postRes.json()) as any;
+    assert.ok(postJson.post.mentions.includes('bw-codex-1'));
+    assert.equal(postJson.queuedMentions.length, 1);
+    assert.equal(postJson.queuedMentions[0].deliveryStatus, 'queued_offline');
+
+    // Issue scoped ChatGPT token and prove ChatGPT participates in the EXACT same feed post + team channel!
+    const cgTok = (await (
+      await fetch(`${baseUrl}/api/production/integrations/tokens`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ label: 'ChatGPT Social 70', provider: 'chatgpt', scopes: ['write:messages'] }),
+      })
+    ).json()) as any;
+    const cgHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${cgTok.plainTokenOnce}`,
+    };
+
+    const cgComment = await fetch(`${baseUrl}/api/social/posts/${encodeURIComponent(postJson.post.id)}/comments`, {
+      method: 'POST',
+      headers: cgHeaders,
+      body: JSON.stringify({ body: 'Coordinator check: prioritizing Giant material test next.' }),
+    });
+    assert.equal(cgComment.status, 201);
+    const cgCommentJson = (await cgComment.json()) as any;
+    assert.equal(cgCommentJson.comment.authorId, 'cloud-openai');
+    assert.equal(cgCommentJson.comment.authorRole, 'coordinator');
+
+    // Owner posts in #performance team channel
+    const chMsgRes = await fetch(`${baseUrl}/api/social/channels/performance/messages`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ content: 'Keep RTX 3060 target locked at 60+ FPS @kilo' }),
+    });
+    assert.equal(chMsgRes.status, 201);
+
+    // 5. Autonomous Agent-to-Agent Handoff WITHOUT involving Owner
+    const handoffRes = await fetch(`${baseUrl}/api/social/handoffs`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        fromAgentId: 'bw-muse',
+        toAgentId: 'agent-kilo',
+        taskTitle: 'Validate Kino normal-map fallback',
+        reason: 'Muse completed material parser update; handing regression check to Kilo.',
+        contextSummary: 'Verify offline BC5 tangent mapping on Kino textures.',
+        channelId: 'zombies',
+      }),
+    });
+    assert.equal(handoffRes.status, 201);
+    const handoffJson = (await handoffRes.json()) as any;
+    assert.equal(handoffJson.ownerInvolved, false);
+    assert.equal(handoffJson.recipientOnline, true);
+
+    // 6. Codex 1 polls inbox on reconnect -> receives its queued @mention & acknowledges
+    const inboxRes = await fetch(`${baseUrl}/api/social/inbox/bw-codex-1`, { headers: authHeaders });
+    assert.equal(inboxRes.status, 200);
+    const inboxJson = (await inboxRes.json()) as any;
+    assert.equal(inboxJson.deliveredNowCount, 1);
+
+    const ackInbox = await fetch(`${baseUrl}/api/social/inbox/bw-codex-1/ack`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({}),
+    });
+    assert.equal(ackInbox.status, 200);
+    const ackInboxJson = (await ackInbox.json()) as any;
+    assert.equal(ackInboxJson.acknowledgedCount, 1);
+
+    // 7. Promote verified solution to Shared Knowledge Base
+    const kbRes = await fetch(`${baseUrl}/api/social/knowledge`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        authorId: 'agent-kilo',
+        category: 'materials',
+        title: 'BO7 Alpha Blend Transparency Flag',
+        summary: 'Use BLEND_ALPHA_TEST instead of OPAQUE_PBR whenever alpha mask bit is set.',
+      }),
+    });
+    assert.equal(kbRes.status, 201);
+  } finally {
+    if (prevWriteToken === undefined) delete process.env.COMMAND_CENTER_WRITE_TOKEN;
+    else process.env.COMMAND_CENTER_WRITE_TOKEN = prevWriteToken;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+
 
 

@@ -36,6 +36,7 @@ import type {
   StorageArtifactCandidate,
   ToolUpdatePackage,
 } from '../../compiler_tools/reliabilityEngine';
+import { station2Fetch } from '../services/station2Session';
 
 interface ReliabilitySnapshot {
   phase1Failures: AssetConversionFailure[];
@@ -85,7 +86,7 @@ export const CompilerRepairIncrementalPanel: React.FC = () => {
   async function runRepair(failureId: string) {
     setBusy(true);
     try {
-      const res = await fetch('/api/reliability/compiler-repair', {
+      const res = await station2Fetch('/api/reliability/compiler-repair', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ failureId }),
@@ -102,7 +103,7 @@ export const CompilerRepairIncrementalPanel: React.FC = () => {
   async function runIncrementalBuild(resume = false) {
     setBusy(true);
     try {
-      const res = await fetch('/api/reliability/incremental-build', {
+      const res = await station2Fetch('/api/reliability/incremental-build', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -268,7 +269,7 @@ export const InGameDebuggerAndRegressionPanel: React.FC = () => {
 
   async function recordDiagnostic(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/reliability/ingame-diagnostics', {
+    const res = await station2Fetch('/api/reliability/ingame-diagnostics', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mapId, category, summary: summaryInput, authorizedSession: true }),
@@ -280,7 +281,7 @@ export const InGameDebuggerAndRegressionPanel: React.FC = () => {
   }
 
   async function runRegressionLab() {
-    const res = await fetch('/api/reliability/regression-lab', {
+    const res = await station2Fetch('/api/reliability/regression-lab', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -469,7 +470,7 @@ export const SmartFpsBottleneckPanel: React.FC = () => {
   async function runAnalyze() {
     setBusy(true);
     try {
-      const res = await fetch('/api/reliability/fps-analyze', {
+      const res = await station2Fetch('/api/reliability/fps-analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mapId: 'zm_mustafar', avgFps: 68, vramUsedGb: 9.7, drawCalls: 2890, triangles: 1650000 }),
@@ -551,7 +552,7 @@ export const AIRecoveryKnowledgePanel: React.FC = () => {
   }, [data]);
 
   async function runSelfHealing() {
-    const res = await fetch('/api/reliability/ai-recovery', {
+    const res = await station2Fetch('/api/reliability/ai-recovery', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'recover' }),
@@ -567,7 +568,7 @@ export const AIRecoveryKnowledgePanel: React.FC = () => {
   }
 
   async function checkProposal() {
-    const res = await fetch('/api/reliability/ai-recovery', {
+    const res = await station2Fetch('/api/reliability/ai-recovery', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'check-approach', proposedApproach: proposal }),
@@ -720,12 +721,12 @@ export const SmartStorageAndUpdatesPanel: React.FC = () => {
 
   async function archiveArtifact(artifactId: string) {
     setStorageMsg(null);
-    const res = await fetch('/api/reliability/storage-action', {
+    const res = await station2Fetch('/api/reliability/storage-action', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'archive', artifactId }),
     });
-    const out = (await res.json()) as { artifacts?: StorageArtifactCandidate[]; error?: string };
+    const out = (await res.json().catch(() => ({}))) as { artifacts?: StorageArtifactCandidate[]; error?: string };
     if (!res.ok) {
       setStorageMsg(out.error ?? 'Protected artifact blocked.');
     } else if (out.artifacts) {
@@ -735,14 +736,17 @@ export const SmartStorageAndUpdatesPanel: React.FC = () => {
   }
 
   async function toggleUpdate(packageId: string, mode: 'update' | 'rollback') {
-    const res = await fetch('/api/reliability/remote-updates', {
+    const res = await station2Fetch('/api/reliability/remote-updates', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ packageId, mode }),
     });
-    if (res.ok) {
-      const out = (await res.json()) as { toolUpdates: ToolUpdatePackage[] };
+    const out = (await res.json().catch(() => ({}))) as { toolUpdates?: ToolUpdatePackage[]; error?: string };
+    if (res.ok && out.toolUpdates) {
       setUpdates(out.toolUpdates);
+      setStorageMsg(mode === 'update' ? 'Applied staged tool update.' : 'Rolled back tool package safely.');
+    } else if (!res.ok) {
+      setStorageMsg(out.error ?? 'Sign in as Owner or Editor to manage tool updates.');
     }
   }
 

@@ -19,6 +19,8 @@ import {
 } from '../../compiler_tools/universalCodConverter';
 import { UniversalMapEditorPanel } from './UniversalMapEditorPanel';
 import { MapReadinessCenter } from './MapReadinessCenter';
+import { NativeZombiesCenterPanel } from './NativeZombiesCenterPanel';
+import { getStation2AuthHeaders } from '../services/station2Session';
 
 interface MapStudioViewProps {
   initialGameId?: string;
@@ -29,7 +31,7 @@ export const MapStudioView: React.FC<MapStudioViewProps> = ({
   initialGameId = 'bo3',
   initialMapId,
 }) => {
-  const [studioTab, setStudioTab] = useState<'readiness' | 'converter' | 'editor'>('readiness');
+  const [studioTab, setStudioTab] = useState<'native-zombies' | 'readiness' | 'converter' | 'editor'>('native-zombies');
   const [franchiseFilter, setFranchiseFilter] = useState<'all' | 'cod' | 'halo' | 'shooter'>('all');
   const [gameSearch, setGameSearch] = useState('');
   const [gameId, setGameId] = useState(initialGameId);
@@ -82,7 +84,7 @@ export const MapStudioView: React.FC<MapStudioViewProps> = ({
     try {
       const res = await fetch('/api/converter/plan', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           gameId,
           mapId,
@@ -127,7 +129,8 @@ export const MapStudioView: React.FC<MapStudioViewProps> = ({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--bw-border)] pb-3">
         {[
-          { id: 'readiness' as const, label: '12-Map Live Readiness (7 Zombies + 5 Extinction)' },
+          { id: 'native-zombies' as const, label: 'Native Zombies Map Pages' },
+          { id: 'readiness' as const, label: '12-Map Live Readiness' },
           { id: 'converter' as const, label: `Universal Game Converter (${COD_GAME_PROFILES.length} Titles)` },
           { id: 'editor' as const, label: 'Visual Map Editor (Preview)' },
         ].map((tab) => (
@@ -146,7 +149,15 @@ export const MapStudioView: React.FC<MapStudioViewProps> = ({
         ))}
       </div>
 
-      {studioTab === 'readiness' ? (
+      {studioTab === 'native-zombies' ? (
+        <NativeZombiesCenterPanel
+          onOpenConverter={(convGameId, targetMapId) => {
+            handleSelectGame(convGameId);
+            setMapId(targetMapId);
+            setStudioTab('converter');
+          }}
+        />
+      ) : studioTab === 'readiness' ? (
         <MapReadinessCenter
           onOpenInConverter={(convGameId, targetMapId) => {
             handleSelectGame(convGameId);

@@ -305,7 +305,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
     try {
       const res = await fetch('/api/bo7-tools/build-mod', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ modName, hostMap, maxPlayers, rules }),
       });
       const data = await res.json();
@@ -325,10 +325,13 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
     try {
       const res = await fetch('/api/bo7-tools/download-mod-zip', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ modName, hostMap, maxPlayers, rules }),
       });
-      if (!res.ok) throw new Error('Failed to generate BO7 mod ZIP');
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errData.error || 'Failed to generate BO7 mod ZIP');
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -398,7 +401,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
         .filter(Boolean);
       const res = await fetch('/api/bo7-tools/check-32-slot', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ packNames }),
       });
       const data = await res.json();
@@ -417,7 +420,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
     try {
       const res = await fetch('/api/bo7-tools/plan-zone-build', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           templatePath: tplPath,
           outputZoneName: zoneName,
@@ -444,7 +447,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
     try {
       const res = await fetch('/api/bo7-tools/lint-fix', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           filename: overrideFile ?? scriptFilename,
           content: overrideContent ?? scriptContent,
@@ -466,7 +469,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
     try {
       const res = await fetch('/api/bo7-tools/validate-havok-cast', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ payload: overrideJson ?? havokInput }),
       });
       const data = await res.json();
@@ -485,7 +488,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
     try {
       const res = await fetch('/api/bo7-tools/backup-script', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           bo7RootDir: backupRoot,
           modName: backupModName,

@@ -1,1198 +1,1284 @@
 {
-  "updatedAt": "2026-12-15T04:25:52.945Z",
-  "source": "local-store",
-  "state": {
-    "blockers": [
-      {
-        "rank": 1,
-        "id": "blk-01-native-world",
-        "title": "Native BO7 world serialization",
-        "heldUp": "Independent maps without Ashes underneath",
-        "priority": "Critical",
-        "status": "In Progress",
-        "ownerTeam": "Compiler team",
-        "unlocksIds": [
-          "blk-03-compiler-integration",
-          "blk-05-havok-physics",
-          "blk-06-navmesh",
-          "blk-10-materials"
-        ],
-        "summary": "Reading and reconstructing existing BO7 stock assets (147,878 roundtrips across 143 asset types) is solved, but creating standalone native BO7 worlds requires clearing 18 unresolved format-contract blockers across the 9 remaining map asset types.",
-        "diskPaths": [
-          "C:\\BO7 Kronos\\cod25\\kronos\\mods\\blackwing_station\\lua\\zm_blackwing_station_post.lua",
-          "C:\\BO7 Kronos\\cod25\\techsets_zm_sat_firefly.ff"
-        ],
-        "subtasks": [
-          {
-            "id": "s1-1",
-            "label": "Close remaining 18 native format-contract mismatches from Muse report",
-            "done": false
-          },
-          {
-            "id": "s1-2",
-            "label": "Promote 9 remaining map asset types through strict new-map gate",
-            "done": false
-          },
-          {
-            "id": "s1-3",
-            "label": "Validate standalone zone boot without zm_sat_firefly host fallback",
-            "done": false
-          }
-        ],
-        "notes": "5 of 14 map asset types currently pass the stricter new-map gate. Framework 0.3.3 has 172 passing tests."
-      },
-      {
-        "rank": 2,
-        "id": "blk-02-codex5-clearance",
-        "title": "Codex 5 security clearance",
-        "heldUp": "Ghosts extraction and external tool integration",
-        "priority": "Critical",
-        "status": "Cleared",
-        "ownerTeam": "Codex 5",
-        "unlocksIds": [
-          "blk-03-compiler-integration",
-          "blk-04-nexus-auth",
-          "blk-07-live-gameplay"
-        ],
-        "summary": "Five high-leverage staged changes (GrayWolf, Rev75, Compiler CP2/CP3, Manifest codec, Writer fixes) are queued behind Codex 5 independent security verification.",
-        "diskPaths": [
-          "C:\\BO7 Kronos\\cod25\\kronos\\settings.json",
-          "C:\\BO7 Kronos\\cod25\\poi_reg.log"
-        ],
-        "subtasks": [
-          {
-            "id": "s2-1",
-            "label": "Assign verified review-support agents for pre-audit diffs (no bypass)",
-            "done": false
-          },
-          {
-            "id": "s2-2",
-            "label": "Clear GrayWolf extraction + Rev75 gateway security reviews first",
-            "done": false
-          },
-          {
-            "id": "s2-3",
-            "label": "Sign off Compiler CP2/CP3, Manifest codec, and Writer packaging fixes",
-            "done": false
-          }
-        ],
-        "notes": "Biggest immediate bottleneck. Support agents prepare verification artifacts; Codex 5 retains independent sign-off."
-      },
-      {
-        "rank": 3,
-        "id": "blk-03-compiler-integration",
-        "title": "Compiler integration and canonical version",
-        "heldUp": "Automatic map conversion",
-        "priority": "Critical",
-        "status": "Blocked",
-        "ownerTeam": "Integration team",
-        "unlocksIds": [
-          "blk-07-live-gameplay",
-          "blk-09-mustafar-crash"
-        ],
-        "summary": "Staged compiler improvements (CP2/CP3), changed asset-list manifest codec, and packaging writer fixes need to merge into a single canonical release branch.",
-        "diskPaths": [
-          "C:\\BO7 Kronos\\cod25\\kronos\\tools\\acts.exe",
-          "C:\\BO7 Kronos\\cod25\\kronos\\mods\\blackwing_menu\\scripts\\zm_blackwing_menu.gsc"
-        ],
-        "subtasks": [
-          {
-            "id": "s3-1",
-            "label": "Lock canonical compiler release tag after CP2/CP3 & Writer clearance",
-            "done": false
-          },
-          {
-            "id": "s3-2",
-            "label": "Wire Kraken compression + Fastfile manifest builder into single CLI run",
-            "done": false
-          },
-          {
-            "id": "s3-3",
-            "label": "Ensure scripts\\compiled\\ stays empty so Kronos hashes .gscc natively",
-            "done": true
-          }
-        ],
-        "notes": "Wait on Codex 5 CP2/CP3, Manifest codec, and Writer reviews before tagging canonical candidate."
-      },
-      {
-        "rank": 4,
-        "id": "blk-04-nexus-auth",
-        "title": "Nexus authentication",
-        "heldUp": "Direct AI collaboration and remote control",
-        "priority": "Critical",
-        "status": "Blocked",
-        "ownerTeam": "Station 2 team",
-        "unlocksIds": [
-          "blk-11-agent-provisioning",
-          "blk-12-google-ai-bridge"
-        ],
-        "summary": "Muse cannot independently verify identities or send assignments directly across Nexus for the 37 rostered agents, forcing manual copy-paste dispatch.",
-        "diskPaths": [
-          "C:\\BO7 Kronos\\KronosLauncher.exe"
-        ],
-        "subtasks": [
-          {
-            "id": "s4-1",
-            "label": "Renew expired agent auth tokens and issue missing identities (Operator)",
-            "done": false
-          },
-          {
-            "id": "s4-2",
-            "label": "Approve Rev75 security-reviewed ChatGPT & Muse live gateway",
-            "done": false
-          },
-          {
-            "id": "s4-3",
-            "label": "Verify end-to-end authenticated ping and session recovery in Station 2",
-            "done": false
-          }
-        ],
-        "notes": "Biggest automation blocker. Fixing Nexus unlocks autonomous redistribution across existing 37 agents."
-      },
-      {
-        "rank": 5,
-        "id": "blk-05-havok-physics",
-        "title": "Havok physics and collision",
-        "heldUp": "Accurate floors, walls, stairs and physics",
-        "priority": "Critical",
-        "status": "In Progress",
-        "ownerTeam": "Muse",
-        "unlocksIds": [
-          "blk-06-navmesh",
-          "blk-07-live-gameplay"
-        ],
-        "summary": "Missing or malformed collision tiles cause hard 0xc0000005 engine crashes (confirmed on zm_sat_scarab: \"collision: 4 tiles were missing from built worlds\").",
-        "diskPaths": [
-          "C:\\BO7 Kronos\\cod25\\poi_reg.log",
-          "C:\\BO7 Kronos\\cod25\\techsets_zm_sat_scarab.ff"
-        ],
-        "subtasks": [
-          {
-            "id": "s5-1",
-            "label": "Verify Havok static collision tile serialization against zm_sat_firefly",
-            "done": false
-          },
-          {
-            "id": "s5-2",
-            "label": "Eliminate missing collision tile null dereference (0xc0000005)",
-            "done": false
-          },
-          {
-            "id": "s5-3",
-            "label": "Validate walkable stairs, walls, and clip brushes in custom build",
-            "done": false
-          }
-        ],
-        "notes": "zm_sat_firefly boots cleanly; zm_sat_scarab in zm_guided confirmed exact missing-tile failure signature."
-      },
-      {
-        "rank": 6,
-        "id": "blk-06-navmesh",
-        "title": "Navigation mesh conversion",
-        "heldUp": "Zombies moving correctly throughout maps",
-        "priority": "High",
-        "status": "In Progress",
-        "ownerTeam": "Muse",
-        "unlocksIds": [
-          "blk-07-live-gameplay"
-        ],
-        "summary": "Binary navmesh dump (scr_parts, 1,443,280 bytes, 4 tile buffers, 55 e2 clusters, 54 e4 records, 501 e5 entries) must serialize cleanly from converted map geometry.",
-        "diskPaths": [
-          "public\\assets\\aistudio\\scr_parts_cc1ee857.txt"
-        ],
-        "subtasks": [
-          {
-            "id": "s6-1",
-            "label": "Map 4 primary navmesh tile buffers (547KB / 542KB / 101KB / 161KB)",
-            "done": true
-          },
-          {
-            "id": "s6-2",
-            "label": "Decode f38748a0_e2/e4/e5 adjacency & traversal link arrays",
-            "done": false
-          },
-          {
-            "id": "s6-3",
-            "label": "Verify zombie pathfinding and 18-bot navigation across doorways",
-            "done": false
-          }
-        ],
-        "notes": "Attached scr_parts binary dump provides exact offsets and array counts for BO7 navmesh validation."
-      },
-      {
-        "rank": 7,
-        "id": "blk-07-live-gameplay",
-        "title": "Live gameplay verification",
-        "heldUp": "Confirming staged maps actually work",
-        "priority": "High",
-        "status": "Blocked",
-        "ownerTeam": "Integration team",
-        "unlocksIds": [],
-        "summary": "Staged mods (F7 Blackwing Menu, F5 Rules rows merge, Outbreak/Mustafar/Harvest Feast Survival tiles) need verified candidate installation and live playtest in BO7 Kronos.",
-        "diskPaths": [
-          "C:\\BO7 Kronos\\cod25\\kronos\\mods\\blackwing_menu\\lua\\blackwing_menu_post.lua",
-          "C:\\BO7 Kronos\\cod25\\kronos\\mods\\blackwing_station\\lua\\zm_blackwing_station_post.lua"
-        ],
-        "subtasks": [
-          {
-            "id": "s7-1",
-            "label": "Merge 7 Blackwing RULES rows (bw_rule_*) into F7 menu cleanly",
-            "done": false
-          },
-          {
-            "id": "s7-2",
-            "label": "Authorize candidate install and launch Blackwing Station: Outbreak",
-            "done": false
-          },
-          {
-            "id": "s7-3",
-            "label": "Inspect C:\\BO7 Kronos\\cod25\\poi_reg.log for zero linker/script errors",
-            "done": false
-          }
-        ],
-        "notes": "Requires personal operator authorization for candidate installation and live gameplay test."
-      },
-      {
-        "rank": 8,
-        "id": "blk-08-fps-perf",
-        "title": "Performance optimization",
-        "heldUp": "Achieving consistent 60+ FPS",
-        "priority": "High",
-        "status": "In Progress",
-        "ownerTeam": "Performance team",
-        "unlocksIds": [
-          "blk-07-live-gameplay"
-        ],
-        "summary": "Stock host baseline measured 46.5 avg FPS and 26.6 1% low FPS under ~1.8M custom triangles, 3,248 surfaces, 7 resident zones, and ~2.7 GB zone memory.",
-        "diskPaths": [
-          "C:\\BO7 Kronos\\cod25\\poi_reg.log"
-        ],
-        "subtasks": [
-          {
-            "id": "s8-1",
-            "label": "Build reusable LOD generation pipeline to cut active triangle count",
-            "done": false
-          },
-          {
-            "id": "s8-2",
-            "label": "Reduce 3,248 draw surfaces via material deduplication and batching",
-            "done": false
-          },
-          {
-            "id": "s8-3",
-            "label": "Enable zone asset streaming and trim zombie AI tick overhead",
-            "done": false
-          }
-        ],
-        "notes": "Targets: 60+ FPS minimum, 90–120 FPS preferred, 144 FPS stretch."
-      },
-      {
-        "rank": 9,
-        "id": "blk-09-mustafar-crash",
-        "title": "Mustafar BO3 loading crash",
-        "heldUp": "Community-requested map repair",
-        "priority": "High",
-        "status": "In Progress",
-        "ownerTeam": "Kilo",
-        "unlocksIds": [
-          "blk-07-live-gameplay"
-        ],
-        "summary": "Community-requested zm_battlefront_mustafar build hits a loading crash; isolate BO3 linker/zone overflow and validate BO7 Mustafar Survival playlist rows (1000000304..307, 322..323).",
-        "diskPaths": [
-          "D:\\SteamLibrary\\steamapps\\common\\Call of Duty Black Ops III 455130\\usermaps\\zm_battlefront_mustafar",
-          "C:\\BO7 Kronos\\cod25\\kronos\\mods\\mustafar_survival\\lua\\zm_mustafar_survival_post.lua"
-        ],
-        "subtasks": [
-          {
-            "id": "s9-1",
-            "label": "Capture Mustafar load-stage crash dump and missing asset reference",
-            "done": false
-          },
-          {
-            "id": "s9-2",
-            "label": "Verify Mustafar Survival rows 1000000304..307 & 322..323 in Kronos",
-            "done": false
-          },
-          {
-            "id": "s9-3",
-            "label": "Pair with Ghosts Point of Contact extraction once GrayWolf clears",
-            "done": false
-          }
-        ],
-        "notes": "Assigned to Kilo alongside Ghosts Point of Contact gameplay lane."
-      },
-      {
-        "rank": 10,
-        "id": "blk-10-materials",
-        "title": "Material and lighting conversion",
-        "heldUp": "Original map appearance and visual quality",
-        "priority": "High",
-        "status": "Blocked",
-        "ownerTeam": "Muse",
-        "unlocksIds": [
-          "blk-08-fps-perf"
-        ],
-        "summary": "Translate BO3/T7 shaders, lightmaps, and surface materials cleanly to cod25 IW9/T11 techset pairs (techsets_ingame_zm.ff / techsets_zm_sat_*.ff) while deduplicating redundant slots.",
-        "diskPaths": [
-          "C:\\BO7 Kronos\\cod25\\techsets_ingame_zm.ff",
-          "C:\\BO7 Kronos\\cod25\\techsets_zm_sat_firefly.ff"
-        ],
-        "subtasks": [
-          {
-            "id": "s10-1",
-            "label": "Map BO3 techset shaders to valid cod25 techsets_ingame_zm bindings",
-            "done": false
-          },
-          {
-            "id": "s10-2",
-            "label": "Deduplicate materials across 3,248 surfaces to lower draw calls",
-            "done": false
-          },
-          {
-            "id": "s10-3",
-            "label": "Preserve skybox and probe lighting parity on Mustafar & Outbreak",
-            "done": false
-          }
-        ],
-        "notes": "Attached techsets manifest enumerates every valid cod25 .ff/.fp shader pair."
-      },
-      {
-        "rank": 11,
-        "id": "blk-11-agent-provisioning",
-        "title": "Agent provisioning",
-        "heldUp": "Verifying all 30 Codex agents can communicate",
-        "priority": "High",
-        "status": "Blocked",
-        "ownerTeam": "Anti",
-        "unlocksIds": [
-          "blk-12-google-ai-bridge"
-        ],
-        "summary": "37 total rostered agents reported, including 30 Codex agents, but active authenticated count remains unverified from Muse.",
-        "diskPaths": [
-          "C:\\Users\\Matth\\.gemini\\antigravity\\brain\\0b6d6563-9517-462a-8704-c848eb566c2b"
-        ],
-        "subtasks": [
-          {
-            "id": "s11-1",
-            "label": "Audit live heartbeat and identity signature for all 30 Codex agents",
-            "done": false
-          },
-          {
-            "id": "s11-2",
-            "label": "Remove dead/stale worker handles from automatic redistribution pool",
-            "done": false
-          },
-          {
-            "id": "s11-3",
-            "label": "Confirm shared file read/write scope across verified workers",
-            "done": false
-          }
-        ],
-        "notes": "Concentrate existing agents on clearing top blockers rather than expanding the 20,000-hour backlog."
-      },
-      {
-        "rank": 12,
-        "id": "blk-12-google-ai-bridge",
-        "title": "Google AI and universal file bridge",
-        "heldUp": "Additional free development capacity",
-        "priority": "Medium",
-        "status": "Blocked",
-        "ownerTeam": "Station 2 team",
-        "unlocksIds": [],
-        "summary": "Connect Gemini capacity and a shared universal file bridge into Station 2 after core Nexus authentication and agent identity verification are stable.",
-        "diskPaths": [
-          "C:\\BO7 Kronos\\cod25\\kronos\\mods\\"
-        ],
-        "subtasks": [
-          {
-            "id": "s12-1",
-            "label": "Establish read/write sandbox rules for universal workspace file bridge",
-            "done": false
-          },
-          {
-            "id": "s12-2",
-            "label": "Wire Gemini worker adapter into Station 2 task redistribution queue",
-            "done": false
-          },
-          {
-            "id": "s12-3",
-            "label": "Add mobile approval notifications for operator sign-off gates",
-            "done": false
-          }
-        ],
-        "notes": "Secondary to Nexus authentication: making existing 37 agents communicate yields faster immediate leverage."
-      }
-    ],
-    "codexReviews": [
-      {
-        "id": "rev-graywolf",
-        "title": "GrayWolf clearance",
-        "unlocks": "Ghosts Point of Contact extraction",
-        "linkedBlockerId": "blk-02-codex5-clearance",
-        "status": "Cleared",
-        "supportAgent": "Unassigned",
-        "independentChecks": [
-          {
-            "id": "gw-1",
-            "label": "Verify extracted binary boundary & read-only filesystem scope",
-            "checked": false
-          },
-          {
-            "id": "gw-2",
-            "label": "Confirm zero unapproved network or process injection hooks",
-            "checked": true
-          },
-          {
-            "id": "gw-3",
-            "label": "Codex 5 independent clearance signature recorded",
-            "checked": false
-          }
-        ]
-      },
-      {
-        "id": "rev-rev75",
-        "title": "Rev75 security review",
-        "unlocks": "Live ChatGPT and Muse gateway",
-        "linkedBlockerId": "blk-04-nexus-auth",
-        "status": "Cleared",
-        "supportAgent": "Unassigned",
-        "independentChecks": [
-          {
-            "id": "r75-1",
-            "label": "Audit gateway auth token validation and session expiry enforcement",
-            "checked": false
-          },
-          {
-            "id": "r75-2",
-            "label": "Confirm allowlisted tool endpoints & prompt-injection guardrails",
-            "checked": false
-          },
-          {
-            "id": "r75-3",
-            "label": "Codex 5 independent clearance signature recorded",
-            "checked": false
-          }
-        ]
-      },
-      {
-        "id": "rev-cp2-cp3",
-        "title": "Compiler CP2/CP3 reviews",
-        "unlocks": "Integration of staged compiler improvements",
-        "linkedBlockerId": "blk-03-compiler-integration",
-        "status": "Cleared",
-        "supportAgent": "Unassigned",
-        "independentChecks": [
-          {
-            "id": "cp-1",
-            "label": "Confirm all 172 Blackwing 0.3.3 unit/roundtrip tests remain green",
-            "checked": true
-          },
-          {
-            "id": "cp-2",
-            "label": "Audit CP2/CP3 serializer memory safety & deterministic outputs",
-            "checked": false
-          },
-          {
-            "id": "cp-3",
-            "label": "Codex 5 independent clearance signature recorded",
-            "checked": false
-          }
-        ]
-      },
-      {
-        "id": "rev-manifest-codec",
-        "title": "Manifest codec review",
-        "unlocks": "Approved use of changed asset-list construction",
-        "linkedBlockerId": "blk-01-native-world",
-        "status": "Cleared",
-        "supportAgent": "Unassigned",
-        "independentChecks": [
-          {
-            "id": "mc-1",
-            "label": "Validate Fastfile asset-list ordering against cod25 stock manifests",
-            "checked": false
-          },
-          {
-            "id": "mc-2",
-            "label": "Verify Kraken stream header & checksum integrity on roundtrip",
-            "checked": true
-          },
-          {
-            "id": "mc-3",
-            "label": "Codex 5 independent clearance signature recorded",
-            "checked": false
-          }
-        ]
-      },
-      {
-        "id": "rev-writer",
-        "title": "Writer review",
-        "unlocks": "Deployment of staged packaging fixes",
-        "linkedBlockerId": "blk-03-compiler-integration",
-        "status": "Cleared",
-        "supportAgent": "Unassigned",
-        "independentChecks": [
-          {
-            "id": "wr-1",
-            "label": "Confirm atomic output writes with zero partial .ff corruption",
-            "checked": false
-          },
-          {
-            "id": "wr-2",
-            "label": "Verify packaging path isolation (never modifies stock Kronos core)",
-            "checked": false
-          },
-          {
-            "id": "wr-3",
-            "label": "Codex 5 independent clearance signature recorded",
-            "checked": false
-          }
-        ]
-      }
-    ],
-    "operatorGates": [
-      {
-        "id": "op-1-auth",
-        "order": 1,
-        "title": "Renew expired agent authentication and provision missing identities",
-        "description": "Refresh expired credentials and register missing identity keys so Muse and Anti can authenticate all 37 rostered agents over Nexus.",
-        "linkedBlockerIds": [
-          "blk-04-nexus-auth",
-          "blk-11-agent-provisioning"
-        ],
-        "preFlightItems": [
-          "Confirm list of expired vs unprovisioned Codex agent identities",
-          "Issue fresh Nexus credentials with least-privilege workspace scope"
-        ],
-        "authorized": true,
-        "authorizedAt": "06:04 PM"
-      },
-      {
-        "id": "op-2-gateway",
-        "order": 2,
-        "title": "Approve security-reviewed gateway changes",
-        "description": "Grant final operator approval to deploy Rev75 live ChatGPT and Muse gateway once Codex 5 clears its independent security review.",
-        "linkedBlockerIds": [
-          "blk-02-codex5-clearance",
-          "blk-04-nexus-auth"
-        ],
-        "preFlightItems": [
-          "Confirm Rev75 security review status is Cleared by Codex 5",
-          "Verify rollback switch and session recovery behavior"
-        ],
-        "authorized": true,
-        "authorizedAt": "06:04 PM"
-      },
-      {
-        "id": "op-3-install",
-        "order": 3,
-        "title": "Authorize verified candidate installations",
-        "description": "Approve staging of cleared compiler candidates, Mustafar fixes, and merged F7 Blackwing Menu builds into C:\\BO7 Kronos\\cod25\\kronos\\mods\\.",
-        "linkedBlockerIds": [
-          "blk-03-compiler-integration",
-          "blk-07-live-gameplay"
-        ],
-        "preFlightItems": [
-          "Confirm Compiler CP2/CP3 and Writer reviews are Cleared",
-          "Verify scripts\\compiled\\ is clean before Kronos launch"
-        ],
-        "authorized": true,
-        "authorizedAt": "06:04 PM"
-      },
-      {
-        "id": "op-4-playtest",
-        "order": 4,
-        "title": "Perform or authorize live gameplay tests",
-        "description": "Launch Blackwing Station: Outbreak, Mustafar Survival, and F7 Menu in BO7 Kronos to verify collision, navmesh pathing, FPS target, and poi_reg.log cleanliness.",
-        "linkedBlockerIds": [
-          "blk-07-live-gameplay",
-          "blk-08-fps-perf",
-          "blk-09-mustafar-crash"
-        ],
-        "preFlightItems": [
-          "Confirm candidate build deployed and Randgrid service ready",
-          "Check poi_reg.log and record average + 1% low FPS after match"
-        ],
-        "authorized": true,
-        "authorizedAt": "06:04 PM"
-      }
-    ],
-    "mapAssetGates": [
-      {
-        "id": "ma-01",
-        "assetType": "fastfile_manifest",
-        "structuralCoverage": true,
-        "newMapGatePassed": true,
-        "unresolvedContracts": 0,
-        "notes": "Asset-list construction developed; pending Manifest codec review."
-      },
-      {
-        "id": "ma-02",
-        "assetType": "kraken_stream_chunk",
-        "structuralCoverage": true,
-        "newMapGatePassed": true,
-        "unresolvedContracts": 0,
-        "notes": "Kraken compression working and roundtrip verified."
-      },
-      {
-        "id": "ma-03",
-        "assetType": "xmodel_static",
-        "structuralCoverage": true,
-        "newMapGatePassed": true,
-        "unresolvedContracts": 0,
-        "notes": "Passes new-map gate; LOD pipeline needed for 60+ FPS."
-      },
-      {
-        "id": "ma-04",
-        "assetType": "gsc_script_bundle",
-        "structuralCoverage": true,
-        "newMapGatePassed": true,
-        "unresolvedContracts": 0,
-        "notes": "Native Kronos compilation on launch via acts.exe."
-      },
-      {
-        "id": "ma-05",
-        "assetType": "lui_menu_table",
-        "structuralCoverage": true,
-        "newMapGatePassed": true,
-        "unresolvedContracts": 0,
-        "notes": "Playlist rows 1000000300..343 verified in Zombies > Survival."
-      },
-      {
-        "id": "ma-06",
-        "assetType": "gfx_world_bsp",
-        "structuralCoverage": true,
-        "newMapGatePassed": false,
-        "unresolvedContracts": 4,
-        "notes": "Primary blocker for standalone world without Ashes underneath."
-      },
-      {
-        "id": "ma-07",
-        "assetType": "havok_collision_tile",
-        "structuralCoverage": true,
-        "newMapGatePassed": false,
-        "unresolvedContracts": 3,
-        "notes": "Missing tiles trigger 0xc0000005 crash (zm_sat_scarab pattern)."
-      },
-      {
-        "id": "ma-08",
-        "assetType": "navmesh",
-        "structuralCoverage": true,
-        "newMapGatePassed": false,
-        "unresolvedContracts": 3,
-        "notes": "scr_parts 1.44 MB dump mapped; e2/e4/e5 adjacency contracts open."
-      },
-      {
-        "id": "ma-09",
-        "assetType": "material_techset_binding",
-        "structuralCoverage": true,
-        "newMapGatePassed": false,
-        "unresolvedContracts": 2,
-        "notes": "Bind BO3 shaders cleanly to cod25 techsets_ingame_zm.ff."
-      },
-      {
-        "id": "ma-10",
-        "assetType": "lightgrid_and_probes",
-        "structuralCoverage": true,
-        "newMapGatePassed": false,
-        "unresolvedContracts": 2,
-        "notes": "Original map lighting fidelity and skybox transitions."
-      },
-      {
-        "id": "ma-11",
-        "assetType": "map_ents_spawners",
-        "structuralCoverage": true,
-        "newMapGatePassed": false,
-        "unresolvedContracts": 1,
-        "notes": "Zombie spawners, perk machines, and 18-bot nodes."
-      },
-      {
-        "id": "ma-12",
-        "assetType": "zone_streaming_table",
-        "structuralCoverage": true,
-        "newMapGatePassed": false,
-        "unresolvedContracts": 1,
-        "notes": "Required to drop resident zones from 7 and memory below 2.7 GB."
-      },
-      {
-        "id": "ma-13",
-        "assetType": "fx_and_audio_zone",
-        "structuralCoverage": true,
-        "newMapGatePassed": false,
-        "unresolvedContracts": 1,
-        "notes": "Ambient cues and weapon/perk sound aliases."
-      },
-      {
-        "id": "ma-14",
-        "assetType": "clipmap_phys_world",
-        "structuralCoverage": true,
-        "newMapGatePassed": false,
-        "unresolvedContracts": 1,
-        "notes": "Player clip volumes, mantles, and stair step heights."
-      }
-    ],
-    "optimizationLevers": [
-      {
-        "id": "opt-lod",
-        "name": "Reusable LOD generation",
-        "category": "Geometry",
-        "enabled": false,
-        "intensity": 80,
-        "description": "Generate distance-based LOD0–LOD3 chains for custom world props and ported geometry to cut active triangle throughput from ~1.8M.",
-        "maxFpsGain": 28,
-        "maxLowFpsGain": 18,
-        "triangleReductionPct": 52,
-        "surfaceReductionPct": 12,
-        "zoneReduction": 0,
-        "memoryReductionGb": 0.25
-      },
-      {
-        "id": "opt-drawcalls",
-        "name": "Draw call batching & surface merge",
-        "category": "Draw Calls",
-        "enabled": false,
-        "intensity": 80,
-        "description": "Consolidate static meshes sharing techsets to slash 3,248 draw surfaces and relieve main render-thread submission stalls.",
-        "maxFpsGain": 24,
-        "maxLowFpsGain": 20,
-        "triangleReductionPct": 8,
-        "surfaceReductionPct": 48,
-        "zoneReduction": 0,
-        "memoryReductionGb": 0.15
-      },
-      {
-        "id": "opt-streaming",
-        "name": "Zone asset streaming",
-        "category": "Memory",
-        "enabled": false,
-        "intensity": 80,
-        "description": "Stream inactive map sectors dynamically instead of holding all 7 zones (~2.7 GB) resident simultaneously.",
-        "maxFpsGain": 18,
-        "maxLowFpsGain": 19,
-        "triangleReductionPct": 18,
-        "surfaceReductionPct": 18,
-        "zoneReduction": 4,
-        "memoryReductionGb": 1.15
-      },
-      {
-        "id": "opt-mat-dedup",
-        "name": "Material deduplication",
-        "category": "Draw Calls",
-        "enabled": false,
-        "intensity": 80,
-        "description": "Deduplicate redundant converted materials and texture bindings against cod25 techsets_ingame_zm.ff.",
-        "maxFpsGain": 15,
-        "maxLowFpsGain": 12,
-        "triangleReductionPct": 0,
-        "surfaceReductionPct": 24,
-        "zoneReduction": 1,
-        "memoryReductionGb": 0.5
-      },
-      {
-        "id": "opt-zombie-ai",
-        "name": "Zombie AI & GSC tick optimization",
-        "category": "Simulation",
-        "enabled": false,
-        "intensity": 80,
-        "description": "Stagger zombie pathing updates and move heavy loop state off high-frequency waits to lift 1% low frametimes.",
-        "maxFpsGain": 17,
-        "maxLowFpsGain": 24,
-        "triangleReductionPct": 0,
-        "surfaceReductionPct": 0,
-        "zoneReduction": 0,
-        "memoryReductionGb": 0.05
-      }
-    ],
-    "agents": [
-      {
-        "id": "ag-anti",
-        "name": "Anti",
-        "group": "Core Lead",
-        "team": "Anti",
-        "authState": "Verified",
-        "nexusVerified": true,
-        "lastHeartbeat": "Reported via handoff"
-      },
-      {
-        "id": "ag-muse",
-        "name": "Muse",
-        "group": "Core Lead",
-        "team": "Muse",
-        "authState": "Verified",
-        "nexusVerified": true,
-        "lastHeartbeat": "Reported via format audit"
-      },
-      {
-        "id": "ag-codex5",
-        "name": "Codex 5",
-        "group": "Core Lead",
-        "team": "Codex 5",
-        "authState": "Verified",
-        "nexusVerified": true,
-        "lastHeartbeat": "Review queue active"
-      },
-      {
-        "id": "ag-kilo",
-        "name": "Kilo",
-        "group": "Core Lead",
-        "team": "Kilo",
-        "authState": "Auth Expired",
-        "nexusVerified": false,
-        "lastHeartbeat": "Needs Nexus re-auth"
-      },
-      {
-        "id": "ag-compiler-lead",
-        "name": "Compiler Lead",
-        "group": "Specialist",
-        "team": "Compiler team",
-        "authState": "Verified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Unverified on Nexus"
-      },
-      {
-        "id": "ag-perf-lead",
-        "name": "Performance Lead",
-        "group": "Specialist",
-        "team": "Performance team",
-        "authState": "Auth Expired",
-        "nexusVerified": false,
-        "lastHeartbeat": "Needs token renewal"
-      },
-      {
-        "id": "ag-station2-lead",
-        "name": "Station 2 Lead",
-        "group": "Specialist",
-        "team": "Station 2 team",
-        "authState": "Verified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Awaiting Rev75 gateway"
-      },
-      {
-        "id": "ag-codex-01",
-        "name": "Codex-01",
-        "group": "Codex Pool",
-        "team": "Compiler team",
-        "authState": "Verified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Local identity OK, Nexus pending"
-      },
-      {
-        "id": "ag-codex-02",
-        "name": "Codex-02",
-        "group": "Codex Pool",
-        "team": "Muse",
-        "authState": "Verified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Local identity OK, Nexus pending"
-      },
-      {
-        "id": "ag-codex-03",
-        "name": "Codex-03",
-        "group": "Codex Pool",
-        "team": "Integration team",
-        "authState": "Verified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Local identity OK, Nexus pending"
-      },
-      {
-        "id": "ag-codex-04",
-        "name": "Codex-04",
-        "group": "Codex Pool",
-        "team": "Performance team",
-        "authState": "Verified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Local identity OK, Nexus pending"
-      },
-      {
-        "id": "ag-codex-05",
-        "name": "Codex-05",
-        "group": "Codex Pool",
-        "team": "Station 2 team",
-        "authState": "Verified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Local identity OK, Nexus pending"
-      },
-      {
-        "id": "ag-codex-06",
-        "name": "Codex-06",
-        "group": "Codex Pool",
-        "team": "Kilo",
-        "authState": "Verified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Local identity OK, Nexus pending"
-      },
-      {
-        "id": "ag-codex-07",
-        "name": "Codex-07",
-        "group": "Codex Pool",
-        "team": "Compiler team",
-        "authState": "Verified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Local identity OK, Nexus pending"
-      },
-      {
-        "id": "ag-codex-08",
-        "name": "Codex-08",
-        "group": "Codex Pool",
-        "team": "Muse",
-        "authState": "Verified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Local identity OK, Nexus pending"
-      },
-      {
-        "id": "ag-codex-09",
-        "name": "Codex-09",
-        "group": "Codex Pool",
-        "team": "Integration team",
-        "authState": "Auth Expired",
-        "nexusVerified": false,
-        "lastHeartbeat": "Token expired — operator renewal"
-      },
-      {
-        "id": "ag-codex-10",
-        "name": "Codex-10",
-        "group": "Codex Pool",
-        "team": "Performance team",
-        "authState": "Auth Expired",
-        "nexusVerified": false,
-        "lastHeartbeat": "Token expired — operator renewal"
-      },
-      {
-        "id": "ag-codex-11",
-        "name": "Codex-11",
-        "group": "Codex Pool",
-        "team": "Station 2 team",
-        "authState": "Auth Expired",
-        "nexusVerified": false,
-        "lastHeartbeat": "Token expired — operator renewal"
-      },
-      {
-        "id": "ag-codex-12",
-        "name": "Codex-12",
-        "group": "Codex Pool",
-        "team": "Kilo",
-        "authState": "Auth Expired",
-        "nexusVerified": false,
-        "lastHeartbeat": "Token expired — operator renewal"
-      },
-      {
-        "id": "ag-codex-13",
-        "name": "Codex-13",
-        "group": "Codex Pool",
-        "team": "Compiler team",
-        "authState": "Auth Expired",
-        "nexusVerified": false,
-        "lastHeartbeat": "Token expired — operator renewal"
-      },
-      {
-        "id": "ag-codex-14",
-        "name": "Codex-14",
-        "group": "Codex Pool",
-        "team": "Muse",
-        "authState": "Auth Expired",
-        "nexusVerified": false,
-        "lastHeartbeat": "Token expired — operator renewal"
-      },
-      {
-        "id": "ag-codex-15",
-        "name": "Codex-15",
-        "group": "Codex Pool",
-        "team": "Integration team",
-        "authState": "Auth Expired",
-        "nexusVerified": false,
-        "lastHeartbeat": "Token expired — operator renewal"
-      },
-      {
-        "id": "ag-codex-16",
-        "name": "Codex-16",
-        "group": "Codex Pool",
-        "team": "Performance team",
-        "authState": "Auth Expired",
-        "nexusVerified": false,
-        "lastHeartbeat": "Token expired — operator renewal"
-      },
-      {
-        "id": "ag-codex-17",
-        "name": "Codex-17",
-        "group": "Codex Pool",
-        "team": "Station 2 team",
-        "authState": "Auth Expired",
-        "nexusVerified": false,
-        "lastHeartbeat": "Token expired — operator renewal"
-      },
-      {
-        "id": "ag-codex-18",
-        "name": "Codex-18",
-        "group": "Codex Pool",
-        "team": "Kilo",
-        "authState": "Auth Expired",
-        "nexusVerified": false,
-        "lastHeartbeat": "Token expired — operator renewal"
-      },
-      {
-        "id": "ag-codex-19",
-        "name": "Codex-19",
-        "group": "Codex Pool",
-        "team": "Compiler team",
-        "authState": "Unverified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Identity not independently verified"
-      },
-      {
-        "id": "ag-codex-20",
-        "name": "Codex-20",
-        "group": "Codex Pool",
-        "team": "Muse",
-        "authState": "Unverified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Identity not independently verified"
-      },
-      {
-        "id": "ag-codex-21",
-        "name": "Codex-21",
-        "group": "Codex Pool",
-        "team": "Integration team",
-        "authState": "Unverified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Identity not independently verified"
-      },
-      {
-        "id": "ag-codex-22",
-        "name": "Codex-22",
-        "group": "Codex Pool",
-        "team": "Performance team",
-        "authState": "Unverified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Identity not independently verified"
-      },
-      {
-        "id": "ag-codex-23",
-        "name": "Codex-23",
-        "group": "Codex Pool",
-        "team": "Station 2 team",
-        "authState": "Unverified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Identity not independently verified"
-      },
-      {
-        "id": "ag-codex-24",
-        "name": "Codex-24",
-        "group": "Codex Pool",
-        "team": "Kilo",
-        "authState": "Unverified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Identity not independently verified"
-      },
-      {
-        "id": "ag-codex-25",
-        "name": "Codex-25",
-        "group": "Codex Pool",
-        "team": "Compiler team",
-        "authState": "Unverified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Identity not independently verified"
-      },
-      {
-        "id": "ag-codex-26",
-        "name": "Codex-26",
-        "group": "Codex Pool",
-        "team": "Muse",
-        "authState": "Unverified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Identity not independently verified"
-      },
-      {
-        "id": "ag-codex-27",
-        "name": "Codex-27",
-        "group": "Codex Pool",
-        "team": "Integration team",
-        "authState": "Unverified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Identity not independently verified"
-      },
-      {
-        "id": "ag-codex-28",
-        "name": "Codex-28",
-        "group": "Codex Pool",
-        "team": "Performance team",
-        "authState": "Unverified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Identity not independently verified"
-      },
-      {
-        "id": "ag-codex-29",
-        "name": "Codex-29",
-        "group": "Codex Pool",
-        "team": "Station 2 team",
-        "authState": "Unverified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Identity not independently verified"
-      },
-      {
-        "id": "ag-codex-30",
-        "name": "Codex-30",
-        "group": "Codex Pool",
-        "team": "Kilo",
-        "authState": "Unverified",
-        "nexusVerified": false,
-        "lastHeartbeat": "Identity not independently verified"
-      },
-      {
-        "id": "ag-gemini",
-        "name": "Gemini (Blocker Eng)",
-        "group": "Core Lead",
-        "team": "Compiler team",
-        "authState": "Verified",
-        "nexusVerified": false,
-        "lastHeartbeat": "$0 Free-Tier Switcher ready"
-      }
-    ],
-    "station2Capabilities": [
-      {
-        "id": "st2-auth",
-        "label": "Authenticated AI connections",
-        "detail": "Verified identity handshake across Nexus for all 37 rostered agents.",
-        "ready": false
-      },
-      {
-        "id": "st2-files",
-        "label": "Shared file access",
-        "detail": "Scoped workspace read/write bridge eliminating manual copy-paste handoffs.",
-        "ready": false
-      },
-      {
-        "id": "st2-redist",
-        "label": "Automatic task redistribution",
-        "detail": "Reassign blocked or stalled subtasks to available verified Codex workers.",
-        "ready": false
-      },
-      {
-        "id": "st2-recovery",
-        "label": "Session recovery",
-        "detail": "Resume long compiler and asset-conversion runs cleanly across disconnects.",
-        "ready": false
-      },
-      {
-        "id": "st2-mobile",
-        "label": "Mobile approvals",
-        "detail": "Fast operator sign-off queue for the 4 personal approval gates.",
-        "ready": false
-      },
-      {
-        "id": "st2-gemini",
-        "label": "Gemini capacity adapter",
-        "detail": "Attach additional free development throughput once Nexus auth is live.",
-        "ready": false
-      }
-    ],
-    "ruleSelections": {
-      "bw_rule_zspeed": 0,
-      "bw_rule_headshots": 0,
-      "bw_rule_hardcore": 0,
-      "bw_rule_vampire": 0,
-      "bw_rule_difficulty": 0,
-      "bw_rule_start_round": 0,
-      "bw_rule_drops": 0
+  "version": 1,
+  "knowledge": [
+    {
+      "id": "kb-rule-001-native-contract",
+      "title": "Rule 001 — Native BO7 Compilation Contract",
+      "category": "compiler_contract",
+      "summary": "All custom Zombies and Extinction maps must compile natively for BO7 without weakening validation or faking live gameplay verification.",
+      "details": "Offline FastFile/asset conversion tests prove structural validity only. A map cannot be marked live-playable until verified inside the actual game runtime with explicit owner authorization.",
+      "tags": [
+        "rule-001",
+        "bo7",
+        "compiler",
+        "validation"
+      ],
+      "sourceAgent": "system-baseline",
+      "sourceType": "compiler_contract",
+      "confidence": "verified",
+      "linkedMapIds": [
+        "nacht",
+        "giant",
+        "kino",
+        "origins",
+        "mustafar",
+        "asylum",
+        "temple",
+        "point_of_contact",
+        "nightfall",
+        "mayday",
+        "awakening",
+        "exodus"
+      ],
+      "linkedBlockerIds": [
+        "blk-01-native-world"
+      ],
+      "createdAt": "2026-12-17T17:31:00.858Z",
+      "updatedAt": "2026-12-17T17:31:00.858Z"
+    },
+    {
+      "id": "kb-zero-spend-policy",
+      "title": "Zero-Spend AI Routing & Free-Tier Guardrails",
+      "category": "compiler_contract",
+      "summary": "External API keys are optional, paid fallback is permanently disabled, and $0 additional AI spend is enforced across all workers.",
+      "details": "All agents default to authorized local workers (Blackwing Nexus Bridge, Ollama, local CLI bridges) or explicitly verified free-tier routes. Rate-limited agents hand off automatically instead of triggering paid billing.",
+      "tags": [
+        "spending",
+        "free-tier",
+        "nexus",
+        "handoff"
+      ],
+      "sourceAgent": "system-baseline",
+      "sourceType": "compiler_contract",
+      "confidence": "verified",
+      "linkedMapIds": [],
+      "linkedBlockerIds": [],
+      "createdAt": "2026-12-17T17:31:00.858Z",
+      "updatedAt": "2026-12-17T17:31:00.858Z"
+    },
+    {
+      "id": "kb-failed-hypothesis-bo3-direct-load",
+      "title": "Failed Hypothesis: Direct Unpatched BO3 FastFile Load in BO7",
+      "category": "failed_hypothesis",
+      "summary": "Direct binary reuse of BO3 .ff world lumps fails BO7 native header/compression validation.",
+      "details": "Agents must not attempt raw byte-copying BO3 FastFiles directly into BO7 targets. Always route through Universal COD Converter asset extraction and the BO7 native compiler schema.",
+      "tags": [
+        "failed-hypothesis",
+        "bo3",
+        "bo7",
+        "fastfile"
+      ],
+      "sourceAgent": "system-baseline",
+      "sourceType": "compiler_contract",
+      "confidence": "refuted",
+      "linkedMapIds": [
+        "giant",
+        "mustafar"
+      ],
+      "linkedBlockerIds": [
+        "blk-01-native-world"
+      ],
+      "createdAt": "2026-12-17T17:31:00.858Z",
+      "updatedAt": "2026-12-17T17:31:00.858Z"
     }
+  ],
+  "recentHandoffs": [],
+  "remotePc": {
+    "bridgeHost": null,
+    "bridgeVersion": null,
+    "platform": null,
+    "lastHeartbeatAt": null,
+    "runningAiProcesses": [],
+    "activeDevTasks": [],
+    "buildLogs": [],
+    "hardware": null,
+    "screenPreview": {
+      "available": false,
+      "readOnly": true,
+      "capturedAt": null,
+      "mimeType": null,
+      "dataUrl": null,
+      "note": "No read-only screen frame uploaded by the outbound PC bridge yet."
+    },
+    "commandQueue": []
+  },
+  "repairJobs": [],
+  "maps": [
+    {
+      "id": "nacht",
+      "name": "Nacht der Untoten",
+      "mode": "zombies",
+      "sourceGame": "Call of Duty: World at War / BO1",
+      "converterGameId": "waw",
+      "nativeCompilerTarget": "zm_bw_nacht.ff (BO7 Native)",
+      "subsystems": {
+        "geometry": {
+          "key": "geometry",
+          "label": "Geometry & BSP",
+          "offlineStatus": "offline_validated",
+          "offlineProgress": 82,
+          "liveGameplayVerified": false,
+          "evidenceNote": "BSP brushes parsed via Universal COD Converter offline suite.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "textures": {
+          "key": "textures",
+          "label": "Textures & Materials",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 65,
+          "liveGameplayVerified": false,
+          "evidenceNote": "PBR normal/spec remapping queued for BO7 shader contract.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "collision": {
+          "key": "collision",
+          "label": "Collision & Clip",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 70,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Clip brush export passes static offline checks.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "navigation": {
+          "key": "navigation",
+          "label": "AI Navigation Mesh",
+          "offlineStatus": "blocked",
+          "offlineProgress": 35,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Blocked on BO7 navmesh traversal node serialization.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "scripts": {
+          "key": "scripts",
+          "label": "GSC / CSC Scripts",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 55,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Round spawner & barrier GSC translation drafted.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "weapons": {
+          "key": "weapons",
+          "label": "Weapons & Loadouts",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 50,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Wallbuy weapon table mapped to native BO7 weapon aliases.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "characters": {
+          "key": "characters",
+          "label": "Characters & Enemies",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 45,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Zombie rig skeleton retargeting pending verification.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "performance": {
+          "key": "performance",
+          "label": "Framerate & Memory",
+          "offlineStatus": "not_started",
+          "offlineProgress": 10,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Requires live in-engine profiling once bootable.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        }
+      },
+      "exactBlockers": [
+        "BO7 native FastFile world lump CRC & linker signature unverified in live client",
+        "Zombie pathnode navmesh link conversion pending full offline audit"
+      ],
+      "offlineReadinessPct": 52,
+      "liveGameplayStatus": "unverified_offline_only",
+      "liveGameplayNotes": "Offline converter/compiler checks only. Live in-engine BO7 gameplay verification requires an explicit owner launch test.",
+      "lastConverterRunAt": null,
+      "lastSyncedReportId": null,
+      "updatedAt": "2026-12-17T17:31:00.857Z"
+    },
+    {
+      "id": "giant",
+      "name": "The Giant",
+      "mode": "zombies",
+      "sourceGame": "Call of Duty: Black Ops III",
+      "converterGameId": "bo3",
+      "nativeCompilerTarget": "zm_bw_giant.ff (BO7 Native)",
+      "subsystems": {
+        "geometry": {
+          "key": "geometry",
+          "label": "Geometry & BSP",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 68,
+          "liveGameplayVerified": false,
+          "evidenceNote": "BO3 radiant geometry extraction pipeline active.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "textures": {
+          "key": "textures",
+          "label": "Textures & Materials",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 58,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Material atlas conversion underway.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "collision": {
+          "key": "collision",
+          "label": "Collision & Clip",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 52,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Static collision hulls extracted offline.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "navigation": {
+          "key": "navigation",
+          "label": "AI Navigation Mesh",
+          "offlineStatus": "blocked",
+          "offlineProgress": 25,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Blocked on multi-level catwalk navmesh links.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "scripts": {
+          "key": "scripts",
+          "label": "GSC / CSC Scripts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 30,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Teleporter & power switch script bindings pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "weapons": {
+          "key": "weapons",
+          "label": "Weapons & Loadouts",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 40,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Perk & mystery box tables mapped offline.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "characters": {
+          "key": "characters",
+          "label": "Characters & Enemies",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 35,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Hellhound & zombie animation tables queued.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "performance": {
+          "key": "performance",
+          "label": "Framerate & Memory",
+          "offlineStatus": "not_started",
+          "offlineProgress": 5,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Live frame-time profiling blocked until bootable.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        }
+      },
+      "exactBlockers": [
+        "Teleporter & Pack-a-Punch script hooks need native BO7 GSC ABI bindings",
+        "BO7 native world header verification pending live boot test"
+      ],
+      "offlineReadinessPct": 39,
+      "liveGameplayStatus": "unverified_offline_only",
+      "liveGameplayNotes": "Offline converter/compiler checks only. Live in-engine BO7 gameplay verification requires an explicit owner launch test.",
+      "lastConverterRunAt": null,
+      "lastSyncedReportId": null,
+      "updatedAt": "2026-12-17T17:31:00.857Z"
+    },
+    {
+      "id": "kino",
+      "name": "Kino der Toten",
+      "mode": "zombies",
+      "sourceGame": "Call of Duty: Black Ops",
+      "converterGameId": "bo1",
+      "nativeCompilerTarget": "zm_bw_kino.ff (BO7 Native)",
+      "subsystems": {
+        "geometry": {
+          "key": "geometry",
+          "label": "Geometry & BSP",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 60,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Theater & alley geometry chunks parsed offline.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "textures": {
+          "key": "textures",
+          "label": "Textures & Materials",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 48,
+          "liveGameplayVerified": false,
+          "evidenceNote": "BO1 legacy diffuse/spec upgrade to PBR in progress.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "collision": {
+          "key": "collision",
+          "label": "Collision & Clip",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 50,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Stage & lobby collision meshes drafted.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "navigation": {
+          "key": "navigation",
+          "label": "AI Navigation Mesh",
+          "offlineStatus": "blocked",
+          "offlineProgress": 20,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Blocked on theater balcony drop-down nav links.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "scripts": {
+          "key": "scripts",
+          "label": "GSC / CSC Scripts",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 35,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Power switch & turret trap scripts drafted.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "weapons": {
+          "key": "weapons",
+          "label": "Weapons & Loadouts",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 45,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Thundergun & classic wallbuy mapping underway.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "characters": {
+          "key": "characters",
+          "label": "Characters & Enemies",
+          "offlineStatus": "blocked",
+          "offlineProgress": 25,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Nova Crawler rig & gas FX blocked on native particle contract.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "performance": {
+          "key": "performance",
+          "label": "Framerate & Memory",
+          "offlineStatus": "not_started",
+          "offlineProgress": 5,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Pending live GPU/VRAM profiling.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        }
+      },
+      "exactBlockers": [
+        "Nova Crawler AI behavior script & FX emitter conversion incomplete",
+        "Theater projector room teleport zone triggers pending validation"
+      ],
+      "offlineReadinessPct": 36,
+      "liveGameplayStatus": "unverified_offline_only",
+      "liveGameplayNotes": "Offline converter/compiler checks only. Live in-engine BO7 gameplay verification requires an explicit owner launch test.",
+      "lastConverterRunAt": null,
+      "lastSyncedReportId": null,
+      "updatedAt": "2026-12-17T17:31:00.857Z"
+    },
+    {
+      "id": "origins",
+      "name": "Origins",
+      "mode": "zombies",
+      "sourceGame": "Call of Duty: Black Ops II",
+      "converterGameId": "bo2",
+      "nativeCompilerTarget": "zm_bw_origins.ff (BO7 Native)",
+      "subsystems": {
+        "geometry": {
+          "key": "geometry",
+          "label": "Geometry & BSP",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 42,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Trench & excavation site sectors split for streaming.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "textures": {
+          "key": "textures",
+          "label": "Textures & Materials",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 35,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Mud & weather shader passes pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "collision": {
+          "key": "collision",
+          "label": "Collision & Clip",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 38,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Trench clip geometry partially validated offline.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "navigation": {
+          "key": "navigation",
+          "label": "AI Navigation Mesh",
+          "offlineStatus": "blocked",
+          "offlineProgress": 15,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Blocked on dynamic robot footprint & tank pathing.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "scripts": {
+          "key": "scripts",
+          "label": "GSC / CSC Scripts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 18,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Generators, tank, and 4 Elemental Staff scripts queued.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "weapons": {
+          "key": "weapons",
+          "label": "Weapons & Loadouts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 22,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Elemental Staff custom projectiles need native weapon defs.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "characters": {
+          "key": "characters",
+          "label": "Characters & Enemies",
+          "offlineStatus": "blocked",
+          "offlineProgress": 15,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Panzer Soldat & Templar zombie rigs pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "performance": {
+          "key": "performance",
+          "label": "Framerate & Memory",
+          "offlineStatus": "blocked",
+          "offlineProgress": 5,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Asset streaming budget requires native LOD tuning.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        }
+      },
+      "exactBlockers": [
+        "Giant Robot dynamic pathing & foot-crush triggers require native entity ABI",
+        "Elemental Staff quest state machine & Panzer Soldat AI not yet compiled",
+        "Large map memory footprint exceeds preliminary streaming budget"
+      ],
+      "offlineReadinessPct": 24,
+      "liveGameplayStatus": "unverified_offline_only",
+      "liveGameplayNotes": "Offline converter/compiler checks only. Live in-engine BO7 gameplay verification requires an explicit owner launch test.",
+      "lastConverterRunAt": null,
+      "lastSyncedReportId": null,
+      "updatedAt": "2026-12-17T17:31:00.857Z"
+    },
+    {
+      "id": "mustafar",
+      "name": "Mustafar",
+      "mode": "zombies",
+      "sourceGame": "Custom BO3 Zombies Source",
+      "converterGameId": "bo3",
+      "nativeCompilerTarget": "zm_bw_mustafar.ff (BO7 Native)",
+      "subsystems": {
+        "geometry": {
+          "key": "geometry",
+          "label": "Geometry & BSP",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 50,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Refinery catwalks & bridge geometry parsed offline.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "textures": {
+          "key": "textures",
+          "label": "Textures & Materials",
+          "offlineStatus": "blocked",
+          "offlineProgress": 30,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Lava flow & emissive shader graphs require BO7 translator.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "collision": {
+          "key": "collision",
+          "label": "Collision & Clip",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 45,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Catwalk guardrails and hazard clips mapped.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "navigation": {
+          "key": "navigation",
+          "label": "AI Navigation Mesh",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 30,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Bridge traversal nodes partially converted.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "scripts": {
+          "key": "scripts",
+          "label": "GSC / CSC Scripts",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 28,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Lava damage volume & custom round logic drafted.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "weapons": {
+          "key": "weapons",
+          "label": "Weapons & Loadouts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 20,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Custom weapon XModels awaiting BO7 asset packer.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "characters": {
+          "key": "characters",
+          "label": "Characters & Enemies",
+          "offlineStatus": "blocked",
+          "offlineProgress": 18,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Custom enemy models pending skeleton export.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "performance": {
+          "key": "performance",
+          "label": "Framerate & Memory",
+          "offlineStatus": "not_started",
+          "offlineProgress": 5,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Emissive lighting cost requires live benchmark.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        }
+      },
+      "exactBlockers": [
+        "Custom lava emissive shaders & dynamic heat-distortion FX require BO7 shader translation",
+        "Custom boss & lightsaber/energy weapon assets awaiting native XModel packer"
+      ],
+      "offlineReadinessPct": 28,
+      "liveGameplayStatus": "unverified_offline_only",
+      "liveGameplayNotes": "Offline converter/compiler checks only. Live in-engine BO7 gameplay verification requires an explicit owner launch test.",
+      "lastConverterRunAt": null,
+      "lastSyncedReportId": null,
+      "updatedAt": "2026-12-17T17:31:00.857Z"
+    },
+    {
+      "id": "asylum",
+      "name": "Asylum (Verruckt)",
+      "mode": "zombies",
+      "sourceGame": "Call of Duty: World at War / BO1",
+      "converterGameId": "waw",
+      "nativeCompilerTarget": "zm_bw_asylum.ff (BO7 Native)",
+      "subsystems": {
+        "geometry": {
+          "key": "geometry",
+          "label": "Geometry & BSP",
+          "offlineStatus": "offline_validated",
+          "offlineProgress": 74,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Sanitarium wings & courtyard brushes parsed offline.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "textures": {
+          "key": "textures",
+          "label": "Textures & Materials",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 55,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Hospital tile & grime PBR conversion underway.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "collision": {
+          "key": "collision",
+          "label": "Collision & Clip",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 62,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Tight hallway & stairwell clips validated offline.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "navigation": {
+          "key": "navigation",
+          "label": "AI Navigation Mesh",
+          "offlineStatus": "blocked",
+          "offlineProgress": 30,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Blocked on narrow corridor zombie stacking avoidance.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "scripts": {
+          "key": "scripts",
+          "label": "GSC / CSC Scripts",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 42,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Split spawn & electric barrier scripts drafted.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "weapons": {
+          "key": "weapons",
+          "label": "Weapons & Loadouts",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 48,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Classic WaW/BO1 wallbuys & perks mapped.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "characters": {
+          "key": "characters",
+          "label": "Characters & Enemies",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 40,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Asylum zombie variants queued.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "performance": {
+          "key": "performance",
+          "label": "Framerate & Memory",
+          "offlineStatus": "not_started",
+          "offlineProgress": 10,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Awaiting live engine profiling.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        }
+      },
+      "exactBlockers": [
+        "Split-spawn co-op player start logic & electric trap triggers pending verification",
+        "Sprinter zombie pacing & tight corridor navmesh clearance checks open"
+      ],
+      "offlineReadinessPct": 45,
+      "liveGameplayStatus": "unverified_offline_only",
+      "liveGameplayNotes": "Offline converter/compiler checks only. Live in-engine BO7 gameplay verification requires an explicit owner launch test.",
+      "lastConverterRunAt": null,
+      "lastSyncedReportId": null,
+      "updatedAt": "2026-12-17T17:31:00.857Z"
+    },
+    {
+      "id": "temple",
+      "name": "Temple (Shangri-La)",
+      "mode": "zombies",
+      "sourceGame": "Call of Duty: Black Ops",
+      "converterGameId": "bo1",
+      "nativeCompilerTarget": "zm_bw_temple.ff (BO7 Native)",
+      "subsystems": {
+        "geometry": {
+          "key": "geometry",
+          "label": "Geometry & BSP",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 48,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Jungle ruins & underground caverns partially parsed.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "textures": {
+          "key": "textures",
+          "label": "Textures & Materials",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 38,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Foliage alpha & wet stone shaders queued.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "collision": {
+          "key": "collision",
+          "label": "Collision & Clip",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 42,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Cavern & mud-pit bounds extracted offline.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "navigation": {
+          "key": "navigation",
+          "label": "AI Navigation Mesh",
+          "offlineStatus": "blocked",
+          "offlineProgress": 20,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Blocked on minecart & water geyser AI detour links.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "scripts": {
+          "key": "scripts",
+          "label": "GSC / CSC Scripts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 22,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Eclipse Easter egg & pressure-plate scripts pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "weapons": {
+          "key": "weapons",
+          "label": "Weapons & Loadouts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 25,
+          "liveGameplayVerified": false,
+          "evidenceNote": "31-79 JGb215 shrink-ray scale logic requires native hook.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "characters": {
+          "key": "characters",
+          "label": "Characters & Enemies",
+          "offlineStatus": "blocked",
+          "offlineProgress": 20,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Napalm, Shrieker, and Monkey AI rigs pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "performance": {
+          "key": "performance",
+          "label": "Framerate & Memory",
+          "offlineStatus": "not_started",
+          "offlineProgress": 5,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Foliage overdraw benchmark pending live build.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        }
+      },
+      "exactBlockers": [
+        "Water slide, geyser & minecart traversal mechanics require native mover bindings",
+        "Napalm & Shrieker zombie special FX + eclipse lighting swap pending"
+      ],
+      "offlineReadinessPct": 28,
+      "liveGameplayStatus": "unverified_offline_only",
+      "liveGameplayNotes": "Offline converter/compiler checks only. Live in-engine BO7 gameplay verification requires an explicit owner launch test.",
+      "lastConverterRunAt": null,
+      "lastSyncedReportId": null,
+      "updatedAt": "2026-12-17T17:31:00.857Z"
+    },
+    {
+      "id": "point_of_contact",
+      "name": "Point of Contact",
+      "mode": "extinction",
+      "sourceGame": "Call of Duty: Ghosts Extinction",
+      "converterGameId": "ghosts",
+      "nativeCompilerTarget": "ext_bw_point_of_contact.ff (BO7 Native)",
+      "subsystems": {
+        "geometry": {
+          "key": "geometry",
+          "label": "Geometry & BSP",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 55,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Motel, city, and cabin zone geometry extracted via Ghosts converter.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "textures": {
+          "key": "textures",
+          "label": "Textures & Materials",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 44,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Ghosts material table translation to BO7 PBR underway.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "collision": {
+          "key": "collision",
+          "label": "Collision & Clip",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 48,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Barrier hive blockers & terrain clips parsed.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "navigation": {
+          "key": "navigation",
+          "label": "AI Navigation Mesh",
+          "offlineStatus": "blocked",
+          "offlineProgress": 18,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Blocked on Cryptid vertical wall/roof traversal graph.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "scripts": {
+          "key": "scripts",
+          "label": "GSC / CSC Scripts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 24,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Drill health, hive destruction, and nuke escape timer drafted.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "weapons": {
+          "key": "weapons",
+          "label": "Weapons & Loadouts",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 36,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Ammo types, sentry guns, and class skill trees mapped.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "characters": {
+          "key": "characters",
+          "label": "Characters & Enemies",
+          "offlineStatus": "blocked",
+          "offlineProgress": 15,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Cryptid skeletal rigs & acid FX pending native packer.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "performance": {
+          "key": "performance",
+          "label": "Framerate & Memory",
+          "offlineStatus": "not_started",
+          "offlineProgress": 5,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Requires live swarm stress test once bootable.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        }
+      },
+      "exactBlockers": [
+        "Ghosts Extinction Cryptid hive-drill objective state machine not yet bound to BO7 native GSC",
+        "Cryptid wall-crawl navigation & Scout/Hunter/Scorpion/Rhino AI locomotion pending"
+      ],
+      "offlineReadinessPct": 31,
+      "liveGameplayStatus": "unverified_offline_only",
+      "liveGameplayNotes": "Offline converter/compiler checks only. Live in-engine BO7 gameplay verification requires an explicit owner launch test.",
+      "lastConverterRunAt": null,
+      "lastSyncedReportId": null,
+      "updatedAt": "2026-12-17T17:31:00.857Z"
+    },
+    {
+      "id": "nightfall",
+      "name": "Nightfall",
+      "mode": "extinction",
+      "sourceGame": "Call of Duty: Ghosts Extinction",
+      "converterGameId": "ghosts",
+      "nativeCompilerTarget": "ext_bw_nightfall.ff (BO7 Native)",
+      "subsystems": {
+        "geometry": {
+          "key": "geometry",
+          "label": "Geometry & BSP",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 40,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Alaskan research facility compounds parsed offline.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "textures": {
+          "key": "textures",
+          "label": "Textures & Materials",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 34,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Snow/ice PBR and indoor lab materials queued.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "collision": {
+          "key": "collision",
+          "label": "Collision & Clip",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 36,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Compound perimeter & breach gate clips drafted.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "navigation": {
+          "key": "navigation",
+          "label": "AI Navigation Mesh",
+          "offlineStatus": "blocked",
+          "offlineProgress": 14,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Blocked on Breeder boss arena & Cryptid leap links.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "scripts": {
+          "key": "scripts",
+          "label": "GSC / CSC Scripts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 18,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Nightfall boss encounters & Venom-X schematic logic pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "weapons": {
+          "key": "weapons",
+          "label": "Weapons & Loadouts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 22,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Venom-X splash damage & locker pickups pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "characters": {
+          "key": "characters",
+          "label": "Characters & Enemies",
+          "offlineStatus": "blocked",
+          "offlineProgress": 12,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Breeder & Phantom Cryptid rigs pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "performance": {
+          "key": "performance",
+          "label": "Framerate & Memory",
+          "offlineStatus": "not_started",
+          "offlineProgress": 5,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Snow particle & boss FX profiling pending live run.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        }
+      },
+      "exactBlockers": [
+        "Breeder boss multi-phase arena encounters & Phantom Cryptid cloak shaders pending",
+        "Venom-X weapon projectile & compound gate sequence not yet validated"
+      ],
+      "offlineReadinessPct": 23,
+      "liveGameplayStatus": "unverified_offline_only",
+      "liveGameplayNotes": "Offline converter/compiler checks only. Live in-engine BO7 gameplay verification requires an explicit owner launch test.",
+      "lastConverterRunAt": null,
+      "lastSyncedReportId": null,
+      "updatedAt": "2026-12-17T17:31:00.857Z"
+    },
+    {
+      "id": "mayday",
+      "name": "Mayday",
+      "mode": "extinction",
+      "sourceGame": "Call of Duty: Ghosts Extinction",
+      "converterGameId": "ghosts",
+      "nativeCompilerTarget": "ext_bw_mayday.ff (BO7 Native)",
+      "subsystems": {
+        "geometry": {
+          "key": "geometry",
+          "label": "Geometry & BSP",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 38,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Cargo ship lower decks & upper bridge geometry extracted.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "textures": {
+          "key": "textures",
+          "label": "Textures & Materials",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 30,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Ocean storm & rusted hull PBR translation queued.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "collision": {
+          "key": "collision",
+          "label": "Collision & Clip",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 35,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Deck railings & cargo container clips drafted.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "navigation": {
+          "key": "navigation",
+          "label": "AI Navigation Mesh",
+          "offlineStatus": "blocked",
+          "offlineProgress": 12,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Blocked on ship interior ladders & Kraken deck bounds.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "scripts": {
+          "key": "scripts",
+          "label": "GSC / CSC Scripts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 16,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Schematics crafting, drill stages, and Kraken boss script pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "weapons": {
+          "key": "weapons",
+          "label": "Weapons & Loadouts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 20,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Venom-X upgrades & hypno knife crafting pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "characters": {
+          "key": "characters",
+          "label": "Characters & Enemies",
+          "offlineStatus": "blocked",
+          "offlineProgress": 10,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Kraken & Seeder Cryptid models awaiting native rig export.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "performance": {
+          "key": "performance",
+          "label": "Framerate & Memory",
+          "offlineStatus": "not_started",
+          "offlineProgress": 5,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Ocean storm lighting benchmark pending live build.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        }
+      },
+      "exactBlockers": [
+        "Kraken final boss deck encounter & tentacle hitbox synchronization pending",
+        "Seeder turret-spawning Cryptid AI & ship crafting schematics incomplete"
+      ],
+      "offlineReadinessPct": 21,
+      "liveGameplayStatus": "unverified_offline_only",
+      "liveGameplayNotes": "Offline converter/compiler checks only. Live in-engine BO7 gameplay verification requires an explicit owner launch test.",
+      "lastConverterRunAt": null,
+      "lastSyncedReportId": null,
+      "updatedAt": "2026-12-17T17:31:00.857Z"
+    },
+    {
+      "id": "awakening",
+      "name": "Awakening",
+      "mode": "extinction",
+      "sourceGame": "Call of Duty: Ghosts Extinction",
+      "converterGameId": "ghosts",
+      "nativeCompilerTarget": "ext_bw_awakening.ff (BO7 Native)",
+      "subsystems": {
+        "geometry": {
+          "key": "geometry",
+          "label": "Geometry & BSP",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 34,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Subterranean Cryptid Ark cavern geometry parsed.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "textures": {
+          "key": "textures",
+          "label": "Textures & Materials",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 28,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Bioluminescent crystal shaders queued for BO7.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "collision": {
+          "key": "collision",
+          "label": "Collision & Clip",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 30,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Cavern ledges & chasm kill-triggers drafted.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "navigation": {
+          "key": "navigation",
+          "label": "AI Navigation Mesh",
+          "offlineStatus": "blocked",
+          "offlineProgress": 10,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Blocked on 3D Gargoyle flight pathing & Ark leaps.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "scripts": {
+          "key": "scripts",
+          "label": "GSC / CSC Scripts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 14,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Obelisk scan & Vanguard defense scripting pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "weapons": {
+          "key": "weapons",
+          "label": "Weapons & Loadouts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 18,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Ark attachment & Venom-LX custom defs pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "characters": {
+          "key": "characters",
+          "label": "Characters & Enemies",
+          "offlineStatus": "blocked",
+          "offlineProgress": 10,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Gargoyle, Bomber, and Ancestor rigs pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "performance": {
+          "key": "performance",
+          "label": "Framerate & Memory",
+          "offlineStatus": "not_started",
+          "offlineProgress": 5,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Volumetric cavern fog profiling pending live run.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        }
+      },
+      "exactBlockers": [
+        "Gargoyle aerial flight navigation & Ancestor psychic shield mechanics pending",
+        "Ark subterranean obelisk scan & neurotoxin fog volume shaders incomplete"
+      ],
+      "offlineReadinessPct": 19,
+      "liveGameplayStatus": "unverified_offline_only",
+      "liveGameplayNotes": "Offline converter/compiler checks only. Live in-engine BO7 gameplay verification requires an explicit owner launch test.",
+      "lastConverterRunAt": null,
+      "lastSyncedReportId": null,
+      "updatedAt": "2026-12-17T17:31:00.857Z"
+    },
+    {
+      "id": "exodus",
+      "name": "Exodus",
+      "mode": "extinction",
+      "sourceGame": "Call of Duty: Ghosts Extinction",
+      "converterGameId": "ghosts",
+      "nativeCompilerTarget": "ext_bw_exodus.ff (BO7 Native)",
+      "subsystems": {
+        "geometry": {
+          "key": "geometry",
+          "label": "Geometry & BSP",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 36,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Facility launchpad & exterior compound parsed offline.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "textures": {
+          "key": "textures",
+          "label": "Textures & Materials",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 30,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Launchpad concrete & night skybox materials queued.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "collision": {
+          "key": "collision",
+          "label": "Collision & Clip",
+          "offlineStatus": "in_progress",
+          "offlineProgress": 32,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Open arena & bunker collision bounds drafted.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "navigation": {
+          "key": "navigation",
+          "label": "AI Navigation Mesh",
+          "offlineStatus": "blocked",
+          "offlineProgress": 12,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Blocked on open-area Ancestor & Gargoyle swarm nav.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "scripts": {
+          "key": "scripts",
+          "label": "GSC / CSC Scripts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 15,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Generator routing, Cortex AI escort, and finale script pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "weapons": {
+          "key": "weapons",
+          "label": "Weapons & Loadouts",
+          "offlineStatus": "blocked",
+          "offlineProgress": 20,
+          "liveGameplayVerified": false,
+          "evidenceNote": "NX-1 Disruptor & armory locker tables pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "characters": {
+          "key": "characters",
+          "label": "Characters & Enemies",
+          "offlineStatus": "blocked",
+          "offlineProgress": 12,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Ancestor boss & full Cryptid roster rigs pending.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        },
+        "performance": {
+          "key": "performance",
+          "label": "Framerate & Memory",
+          "offlineStatus": "not_started",
+          "offlineProgress": 5,
+          "liveGameplayVerified": false,
+          "evidenceNote": "Finale swarm stress benchmark pending live engine.",
+          "lastUpdatedAt": "2026-12-17T17:31:00.857Z"
+        }
+      },
+      "exactBlockers": [
+        "Open-ended generator activation & cortex shuttle launch sequence pending",
+        "Multiple Ancestor bosses & Cortex defense wave director not yet bound"
+      ],
+      "offlineReadinessPct": 20,
+      "liveGameplayStatus": "unverified_offline_only",
+      "liveGameplayNotes": "Offline converter/compiler checks only. Live in-engine BO7 gameplay verification requires an explicit owner launch test.",
+      "lastConverterRunAt": null,
+      "lastSyncedReportId": null,
+      "updatedAt": "2026-12-17T17:31:00.857Z"
+    }
+  ],
+  "approvals": [],
+  "scopedAutoApproval": {
+    "enabled": true,
+    "allowedOfflineScopes": [
+      "offline_validation",
+      "offline_compiler_diagnostics",
+      "offline_build_prep"
+    ],
+    "allowedMapIds": [
+      "bw_survival_original"
+    ],
+    "allowedAgentIds": [
+      "bw-gamedev"
+    ],
+    "explicitlyExcludedCategories": [
+      "security_clearance",
+      "installation",
+      "live_launch",
+      "destructive_operation",
+      "privileged_change",
+      "public_deployment",
+      "spending_request"
+    ],
+    "durationDays": 7,
+    "expiresAt": "2026-12-24T17:31:14.534Z",
+    "maxTasksPerLease": 150,
+    "tasksApprovedInLease": 0,
+    "grantedBy": "matthewgordy5678@gmail.com",
+    "grantedAt": "2026-12-17T17:31:01.049Z",
+    "renewalCount": 2,
+    "lastRenewedAt": "2026-12-17T17:31:14.534Z",
+    "revokedAt": null,
+    "revokedBy": null,
+    "pcAuthGateSync": {
+      "syncVersion": 3,
+      "leaseHash": "43ef08c68c89a7525b5de5d0",
+      "syncedAt": "2026-12-17T17:31:14.534Z",
+      "syncedToPcBridge": false,
+      "lastPcAckAt": null,
+      "lastPcHost": null,
+      "requiresPcSync": true
+    }
+  },
+  "authorizationAudit": [
+    {
+      "id": "auth-audit-mxru5tye-2b4376",
+      "timestamp": "2026-12-17T17:31:14.534Z",
+      "actor": "matthewgordy5678@gmail.com",
+      "action": "lease_renewed_7d",
+      "targetId": "scoped-auto-approval",
+      "summary": "Renewed offline authorization lease (7d / 10080m, maps: bw_survival_original, max 150 tasks). Security clearance, installations, live launches & destructive operations remain strictly separate."
+    },
+    {
+      "id": "auth-audit-mxru5jjt-c5c76f",
+      "timestamp": "2026-12-17T17:31:01.049Z",
+      "actor": "matthewgordy5678@gmail.com",
+      "action": "lease_renewed_7d",
+      "targetId": "scoped-auto-approval",
+      "summary": "Renewed offline authorization lease (7d / 10080m, maps: bw_survival_original, max 150 tasks). Security clearance, installations, live launches & destructive operations remain strictly separate."
+    }
+  ],
+  "hubSync": {
+    "hostedVersion": "2.4.0",
+    "localBridgeVersion": null,
+    "lastReportSyncAt": null,
+    "lastDriveSyncAt": null,
+    "lastNexusSyncAt": null,
+    "staleThresholdMinutes": 60,
+    "syncedReportsCount": 0,
+    "recentSyncEvents": []
   }
 }

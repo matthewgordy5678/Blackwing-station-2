@@ -16,7 +16,7 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
-import type { DepartmentId, WorkspaceState } from '../types/blackwing';
+import type { BlockerStatus, DepartmentId, WorkspaceState } from '../types/blackwing';
 import { getStation2AuthHeaders } from '../services/station2Session';
 import { computeSummaryMetrics } from '../utils/triageLogic';
 import {
@@ -24,6 +24,10 @@ import {
   type MigrationComparisonRow,
 } from '../../compiler_tools/station2MigrationData';
 import { UnifiedOwnerCommandBar } from './UnifiedOwnerCommandBar';
+import { MorningReportPanel } from './MorningReportPanel';
+import { HomeAutopilotHero } from './HomeAutopilotHero';
+import { CommandCenterSuiteView } from './CommandCenterSuiteView';
+import { RankedBlockersPriorityBoard } from './RankedBlockersPriorityBoard';
 
 interface HomeOverviewPayload {
   migrationComparison: MigrationComparisonRow[];
@@ -55,6 +59,7 @@ interface HomeActivityEntry {
 interface HomeDepartmentViewProps {
   state: WorkspaceState;
   onNavigateDepartment: (dept: DepartmentId) => void;
+  onUpdateBlockerStatus?: (blockerId: string, status: BlockerStatus) => void;
   onOpenCollaborators?: () => void;
   onOpenSearch: () => void;
 }
@@ -62,6 +67,7 @@ interface HomeDepartmentViewProps {
 export const HomeDepartmentView: React.FC<HomeDepartmentViewProps> = ({
   state,
   onNavigateDepartment,
+  onUpdateBlockerStatus,
   onOpenCollaborators,
   onOpenSearch,
 }) => {
@@ -149,8 +155,24 @@ export const HomeDepartmentView: React.FC<HomeDepartmentViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Ranked 12 Blackwing Blockers, Top 3 Priorities, Breakthrough Milestone & PC Solver Kit */}
+      <RankedBlockersPriorityBoard
+        state={state}
+        onNavigateDepartment={onNavigateDepartment}
+        onUpdateBlockerStatus={onUpdateBlockerStatus}
+      />
+
+      {/* Prominent Home Autopilot ON/OFF Master Control, Permissions & Quiet Mode */}
+      <HomeAutopilotHero onNavigateDepartment={onNavigateDepartment} />
+
       {/* Compact Owner Command Strip + Single Multi-AI Command Box */}
       <UnifiedOwnerCommandBar onNavigateDepartment={onNavigateDepartment} />
+
+      {/* Centralized 15-System Operations & Gaming Suite */}
+      <CommandCenterSuiteView onNavigateDepartment={onNavigateDepartment} />
+
+      {/* Automated Morning Report with Diff vs Previous Report */}
+      <MorningReportPanel />
 
       {/* Compact Hero Overview */}
       <section className="rounded-xl border border-[var(--bw-border)] bg-[var(--bw-surface)] p-5 sm:p-6">

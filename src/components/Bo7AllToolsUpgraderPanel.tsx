@@ -166,7 +166,7 @@ export function Bo7AllToolsUpgraderPanel() {
     try {
       const res = await fetch('/api/bo7-tools/batch-upgrade', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ files }),
       });
       const data = await res.json();
@@ -199,7 +199,7 @@ export function Bo7AllToolsUpgraderPanel() {
         const text = await manifestFile.text();
         const res = await fetch('/api/bo7-tools/import-manifest', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ manifestJson: text }),
         });
         const data = await res.json();

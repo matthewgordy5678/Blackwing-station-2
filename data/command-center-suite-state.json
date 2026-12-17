@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "autopilotPermissions": {
+    "autoDelegateTasks": true,
+    "autoDependencyAdvance": true,
+    "autoRecoverInactiveAgents": true,
+    "autoRunRegressionTests": true,
+    "autoRedistributeOnQuotaLimit": true,
+    "autoRoutineSync": true,
+    "autoApproveSafeReadOnly": true,
+    "allowStockFileEdits": false,
+    "allowUnverifiedReleaseInstall": false,
+    "allowPaidSpend": false,
+    "allowUnapprovedPublicDeploy": false,
+    "updatedAt": "2026-12-16T15:20:28.151Z",
+    "updatedBy": "Station 2 Default Policy"
+  },
+  "quietMode": {
+    "enabled": false,
+    "emergencyOnlyNotifications": true,
+    "quietHoursStart": "22:00",
+    "quietHoursEnd": "07:00",
+    "dailyReportEnabled": true,
+    "dailyReportTime": "08:00",
+    "phoneNotificationsAllowed": false,
+    "updatedAt": "2026-12-16T15:20:28.151Z",
+    "updatedBy": "Station 2 Default Policy"
+  },
+  "routineAutoApproval": {
+    "enabled": true,
+    "allowReadOnlyDiagnostics": true,
+    "allowRoutineStateSync": true,
+    "allowSafeCacheVerification": true,
+    "allowNonDestructiveBackups": true,
+    "requireOwnerForLiveLaunch": true,
+    "requireOwnerForPublicDeploy": true,
+    "requireOwnerForStockGuardChanges": true,
+    "requireOwnerForUnverifiedPackages": true,
+    "updatedAt": "2026-12-16T15:20:28.151Z",
+    "updatedBy": "Station 2 Default Policy"
+  },
+  "lastConnectionDoctorReport": null,
+  "crashDiagnoses": [],
+  "lastUsageRedistributionAt": null,
+  "lastUsageRedistributionNote": null,
+  "coordinationNotes": {
+    "museLane": "Muse — Compiler/AST/Rule 001 auditing & repair verification (non-overlapping file locks)",
+    "kiloLane": "Kilo — Autonomous code synthesis & map script lanes (coordinated via Nexus Bridge)",
+    "nonConflictingFileLocksActive": true,
+    "lastVerifiedAt": "2026-12-16T15:20:28.151Z"
+  }
+}

@@ -221,7 +221,7 @@ export function CodePatcherView() {
       if (deterministicOnly) {
         const res = await fetch('/api/doctor/analyze', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ filename, content }),
         });
         const data = await res.json();
@@ -242,7 +242,7 @@ export function CodePatcherView() {
       } else {
         const res = await fetch('/api/gemini/patch', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             filename,
             content,

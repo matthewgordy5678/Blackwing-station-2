@@ -1,0 +1,474 @@
+{
+  "version": 1,
+  "discoveries": [
+    {
+      "id": "res-iw6-fastfile-oat",
+      "fingerprint": "1a2de7f269648c830e8f657d",
+      "title": "OpenAssetTools (OAT) IW6 FastFile & Zone Unlinker Reference",
+      "sourceUrl": "https://github.com/Laupetin/OpenAssetTools",
+      "summary": "Open-source Call of Duty FastFile linker/unlinker reference with documented IW6 zone structures, XModel/XImage headers, and asset stream layouts relevant to Ghosts Point of Contact extraction.",
+      "sourceType": "github",
+      "sourceName": "GitHub · Laupetin/OpenAssetTools",
+      "categories": [
+        "ghosts",
+        "native_compiler",
+        "map_development"
+      ],
+      "isGenuinelyNew": true,
+      "acknowledgedByOwner": false,
+      "firstDiscoveredAt": "2026-12-16T16:18:28.891Z",
+      "lastVerifiedAt": "2026-12-16T16:18:28.891Z",
+      "compatibility": {
+        "status": "partial_adaptation_needed",
+        "targetEngine": "IW6 -> BO7 Native Pipeline",
+        "rule001Safe": true,
+        "testedOn": "Read-only source audit only (no retail files touched)",
+        "notes": "IW6 asset layout aligns with Ghosts Extraction goals; requires isolated read-only extraction after replacement reviewer security sign-off."
+      },
+      "assignedAgents": [
+        {
+          "agentId": "codex-1",
+          "agentName": "Codex 1",
+          "lane": "Ghosts IW6 FastFile extraction & Point of Contact geometry",
+          "assignedAt": "2026-12-16T16:18:28.891Z",
+          "assignedBy": "Research Coordinator",
+          "dedupeKey": "39f5317e0ab6c8fb7e7e"
+        },
+        {
+          "agentId": "muse",
+          "agentName": "Muse",
+          "lane": "Replacement reviewer clearance checklist & isolated staging",
+          "assignedAt": "2026-12-16T16:18:28.891Z",
+          "assignedBy": "Research Coordinator",
+          "dedupeKey": "906929f7010839f59175"
+        }
+      ],
+      "potentialBenefits": [
+        "Accelerates Ghosts IW6 FastFile extraction for Point of Contact geometry and Extinction assets",
+        "Provides verifiable open-source structure definitions without touching stock BO7 files (Rule 001)",
+        "Directly informs native custom map packaging layout"
+      ],
+      "unresolvedBlockers": [
+        "Priority 1: Ghosts extraction clearance — replacement reviewers have not yet confirmed acceptance",
+        "Priority 2: Ghosts IW6 fastfile extraction — Point of Contact geometry and assets not yet extracted"
+      ],
+      "implementationProgress": {
+        "pct": 25,
+        "stage": "compatibility_checked",
+        "lastUpdateNote": "Read-only structural compatibility reviewed; awaiting replacement reviewer clearance before local PC test."
+      },
+      "readOnlyLocked": true,
+      "securityReviewState": "pending_owner_review",
+      "approvalRequestId": null
+    },
+    {
+      "id": "res-bo7-material-techset-spec",
+      "fingerprint": "bfafebf3db892954b7b0c1e6",
+      "title": "DirectX 12 / BC7 Normal Map & Alpha-Test Material Pipeline Reference",
+      "sourceUrl": "https://learn.microsoft.com/en-us/windows/win32/direct3d11/bc7-format",
+      "summary": "Microsoft Direct3D BC7 block compression, tangent-space normal map channel packing, and alpha-cutout blend state documentation used to repair transparent materials and missing textures in the BO7 material compiler.",
+      "sourceType": "docs",
+      "sourceName": "Microsoft Learn · Direct3D Texture & Material Docs",
+      "categories": [
+        "native_compiler",
+        "zombies",
+        "fps",
+        "map_development"
+      ],
+      "isGenuinelyNew": true,
+      "acknowledgedByOwner": false,
+      "firstDiscoveredAt": "2026-12-16T16:18:28.891Z",
+      "lastVerifiedAt": "2026-12-16T16:18:28.891Z",
+      "compatibility": {
+        "status": "compatible",
+        "targetEngine": "BO7 Material Compiler (RTX 3060 12GB)",
+        "rule001Safe": true,
+        "testedOn": "Static specification verified against 79,610 retail manifest observations",
+        "notes": "Directly explains alpha transparency flags and BC7/BC5 normal map swizzle mismatches seen on Giant and Kino."
+      },
+      "assignedAgents": [
+        {
+          "agentId": "kilo",
+          "agentName": "Kilo",
+          "lane": "BO7 material compiler transparent/normal-map repair",
+          "assignedAt": "2026-12-16T16:18:28.891Z",
+          "assignedBy": "Research Coordinator",
+          "dedupeKey": "7c31cba477e59989c17e"
+        }
+      ],
+      "potentialBenefits": [
+        "Fixes transparent materials, missing textures, and inverted/missing normal maps across Giant, Kino, and Origins",
+        "Reduces texture re-sampling VRAM overhead on RTX 3060 12GB"
+      ],
+      "unresolvedBlockers": [
+        "Priority 3: BO7 material compiler — transparent materials, missing textures and normal maps unresolved",
+        "Gameplay testing pending for Giant (material repair) and Kino (missing texture repair)"
+      ],
+      "implementationProgress": {
+        "pct": 45,
+        "stage": "compatibility_checked",
+        "lastUpdateNote": "Matched BC5/BC7 channel contracts against Giant & Kino failure logs; compiler patch staged for verification."
+      },
+      "readOnlyLocked": true,
+      "securityReviewState": "read_only_only",
+      "approvalRequestId": null
+    },
+    {
+      "id": "res-meshoptimizer-lod-drawcalls",
+      "fingerprint": "25b01ed9b54644004b37a0a8",
+      "title": "meshoptimizer — Automated LOD Simplification & Vertex Cache Optimization",
+      "sourceUrl": "https://github.com/zeux/meshoptimizer",
+      "summary": "MIT-licensed geometry simplification, meshlet/index optimization, and draw-call batching library widely used to cut triangle counts and stabilize 60+ FPS on dense custom maps.",
+      "sourceType": "github",
+      "sourceName": "GitHub · zeux/meshoptimizer",
+      "categories": [
+        "fps",
+        "map_development",
+        "weapons",
+        "characters"
+      ],
+      "isGenuinelyNew": true,
+      "acknowledgedByOwner": false,
+      "firstDiscoveredAt": "2026-12-16T16:18:28.891Z",
+      "lastVerifiedAt": "2026-12-16T16:18:28.891Z",
+      "compatibility": {
+        "status": "compatible",
+        "targetEngine": "Offline XModel / GfxWorld Build Pipeline",
+        "rule001Safe": true,
+        "testedOn": "Read-only license & CLI workflow audit ($0 MIT license)",
+        "notes": "Runs strictly as an offline build-time geometry optimizer before native BO7 packaging; requires Owner review prior to local installation."
+      },
+      "assignedAgents": [
+        {
+          "agentId": "codex-3",
+          "agentName": "Codex 3",
+          "lane": "LOD generation, geometry optimization & draw-call reduction",
+          "assignedAt": "2026-12-16T16:18:28.891Z",
+          "assignedBy": "Research Coordinator",
+          "dedupeKey": "6836477c4e719f2b314b"
+        }
+      ],
+      "potentialBenefits": [
+        "Automates multi-tier LOD generation for Nacht, Giant, Kino, Origins, and Mustafar",
+        "Reduces draw calls and vertex shading load to protect RTX 3060 12GB frame times",
+        "Zero licensing cost ($0 MIT)"
+      ],
+      "unresolvedBlockers": [
+        "Major blocker: FPS — LOD generation, geometry optimization and reduced draw calls",
+        "In-game FPS telemetry verification still pending live BO7 playtest"
+      ],
+      "implementationProgress": {
+        "pct": 20,
+        "stage": "read_only_cataloged",
+        "lastUpdateNote": "Cataloged in read-only mode; pending Owner review before installing local CLI tool."
+      },
+      "readOnlyLocked": true,
+      "securityReviewState": "read_only_only",
+      "approvalRequestId": null
+    },
+    {
+      "id": "res-kronus-native-map-loader",
+      "fingerprint": "2e1550fda50895884974fdbe",
+      "title": "Modding Community Notes: Standalone Zone Mounting & Runtime Map Switching",
+      "sourceUrl": "https://github.com/Scobalula/Greyhound",
+      "summary": "Community reference architecture for asset container discovery, isolated mod container mounting, and switching custom zones cleanly without replacing stock retail host maps.",
+      "sourceType": "modding_community",
+      "sourceName": "COD Modding Community · Asset Container & Loader Patterns",
+      "categories": [
+        "native_compiler",
+        "zombies",
+        "map_development",
+        "ghosts"
+      ],
+      "isGenuinelyNew": false,
+      "acknowledgedByOwner": true,
+      "firstDiscoveredAt": "2026-12-15T04:18:28.891Z",
+      "lastVerifiedAt": "2026-12-16T16:18:28.891Z",
+      "compatibility": {
+        "status": "partial_adaptation_needed",
+        "targetEngine": "Kronus Isolated Mod Container + Native BO7 Loader",
+        "rule001Safe": true,
+        "testedOn": "Read-only architectural review",
+        "notes": "Must be adapted strictly to Kronus isolated mount hooks so stock BO7 host files are never overwritten."
+      },
+      "assignedAgents": [
+        {
+          "agentId": "codex-2",
+          "agentName": "Codex 2",
+          "lane": "Native custom map loading & restart-free map switching",
+          "assignedAt": "2026-12-15T04:18:28.891Z",
+          "assignedBy": "Research Coordinator",
+          "dedupeKey": "49d1648cfa74f777225b"
+        }
+      ],
+      "potentialBenefits": [
+        "Unblocks independent custom map loading without hijacking stock retail host maps",
+        "Supports switching between Nacht, Giant, Kino, Origins, Mustafar, and Extinction maps without restarting BO7"
+      ],
+      "unresolvedBlockers": [
+        "Priority 4: Native custom map loading — load custom maps independently without stock host maps",
+        "Major blocker: Map switching — switch between custom maps without restarting BO7"
+      ],
+      "implementationProgress": {
+        "pct": 35,
+        "stage": "compatibility_checked",
+        "lastUpdateNote": "Isolated loader hook spec drafted; requires native BO7 runtime verification."
+      },
+      "readOnlyLocked": true,
+      "securityReviewState": "read_only_only",
+      "approvalRequestId": null
+    },
+    {
+      "id": "res-cod-weapon-rig-retarget",
+      "fingerprint": "c6bbcf39899c3e83558af7e1",
+      "title": "Cast / SEAnim Open Model & Skeleton Retargeting Format Specification",
+      "sourceUrl": "https://github.com/dtzxporter/cast",
+      "summary": "Open specification for Call of Duty skeletal rigs, weapon viewmodel bones, and animation clips (Cryptids, Zombies, Primis characters, and Venom-X / Ray Gun viewmodels).",
+      "sourceType": "github",
+      "sourceName": "GitHub · dtzxporter/cast",
+      "categories": [
+        "weapons",
+        "characters",
+        "ghosts",
+        "zombies"
+      ],
+      "isGenuinelyNew": false,
+      "acknowledgedByOwner": true,
+      "firstDiscoveredAt": "2026-12-15T04:18:28.891Z",
+      "lastVerifiedAt": "2026-12-16T16:18:28.891Z",
+      "compatibility": {
+        "status": "compatible",
+        "targetEngine": "Weapon Studio & Character Studio Retargeter",
+        "rule001Safe": true,
+        "testedOn": "Format schema validated against existing bone hierarchy maps",
+        "notes": "Supports Cryptid multi-limbed rigs and BO3/Ghosts weapon anim curves cleanly in read-only import pipelines."
+      },
+      "assignedAgents": [
+        {
+          "agentId": "codex-4",
+          "agentName": "Codex 4",
+          "lane": "Cryptid/Zombie skeleton retargeting & custom weapon anims",
+          "assignedAt": "2026-12-15T04:18:28.891Z",
+          "assignedBy": "Research Coordinator",
+          "dedupeKey": "eb7ca4544de85b754263"
+        }
+      ],
+      "potentialBenefits": [
+        "Standardizes Cryptid, Zombie, and character bone retargeting across Ghosts and BO3 imports",
+        "Streamlines Venom-X, Ray Gun, and custom weapon viewmodel animation verification"
+      ],
+      "unresolvedBlockers": [
+        "Major blocker: Extinction gameplay — Cryptids, classes, progression and co-op integration into BO7"
+      ],
+      "implementationProgress": {
+        "pct": 40,
+        "stage": "compatibility_checked",
+        "lastUpdateNote": "Bone-map schema verified; waiting on extracted Point of Contact Cryptid assets."
+      },
+      "readOnlyLocked": true,
+      "securityReviewState": "read_only_only",
+      "approvalRequestId": null
+    },
+    {
+      "id": "res-discord-kronus-announcements",
+      "fingerprint": "ece3f02add67161fcdae0acf",
+      "title": "Accessible Modding Discord Announcements — Kronus Hook & UI Menu Updates",
+      "sourceUrl": "https://discord.com/developers/docs/resources/channel",
+      "summary": "Read-only digest channel policy for publicly accessible Discord developer announcements covering Kronus mod loader updates, BO7 custom menu hooks, and known stability regressions.",
+      "sourceType": "discord",
+      "sourceName": "Accessible Discord Announcements (Read-Only Feed)",
+      "categories": [
+        "zombies",
+        "map_development",
+        "ai_integration"
+      ],
+      "isGenuinelyNew": true,
+      "acknowledgedByOwner": false,
+      "firstDiscoveredAt": "2026-12-16T16:18:28.891Z",
+      "lastVerifiedAt": "2026-12-16T16:18:28.891Z",
+      "compatibility": {
+        "status": "pending_review",
+        "targetEngine": "Blackwing Edition Main Menu & Kronus Loader",
+        "rule001Safe": true,
+        "testedOn": "Read-only policy verified (no bot tokens or private scraping)",
+        "notes": "Tracks only Owner-accessible public announcement channels when configured; zero unauthorized scraping."
+      },
+      "assignedAgents": [
+        {
+          "agentId": "gemini",
+          "agentName": "Gemini",
+          "lane": "Read-only daily research digest & announcement triage",
+          "assignedAt": "2026-12-16T16:18:28.891Z",
+          "assignedBy": "Research Coordinator",
+          "dedupeKey": "617c48f80feadae99d0d"
+        }
+      ],
+      "potentialBenefits": [
+        "Flags breaking Kronus loader updates before playtest builds are compiled",
+        "Tracks community findings for implementing the approved Blackwing Edition Main Menu inside BO7"
+      ],
+      "unresolvedBlockers": [
+        "Major blocker: Main menu — implement approved Blackwing Edition design inside BO7",
+        "Priority 5: AI agent connectivity — verify all newly provisioned agents respond reliably"
+      ],
+      "implementationProgress": {
+        "pct": 30,
+        "stage": "read_only_cataloged",
+        "lastUpdateNote": "Read-only announcement digest schema active; awaiting PC bridge Discord relay binding if desired."
+      },
+      "readOnlyLocked": true,
+      "securityReviewState": "read_only_only",
+      "approvalRequestId": null
+    },
+    {
+      "id": "res-mcp-agent-health-protocol",
+      "fingerprint": "4af86296b6e165cc3b5e2a5c",
+      "title": "Model Context Protocol & Scoped Agent Provisioning Handshake Spec",
+      "sourceUrl": "https://modelcontextprotocol.io/specification",
+      "summary": "Open specification for scoped tool permissions, structured agent health heartbeats, and read-only research sandboxing without incurring paid API spend.",
+      "sourceType": "docs",
+      "sourceName": "Model Context Protocol · Open Specification",
+      "categories": [
+        "ai_integration"
+      ],
+      "isGenuinelyNew": false,
+      "acknowledgedByOwner": true,
+      "firstDiscoveredAt": "2026-12-15T04:18:28.891Z",
+      "lastVerifiedAt": "2026-12-16T16:18:28.891Z",
+      "compatibility": {
+        "status": "compatible",
+        "targetEngine": "Blackwing Nexus & Codex 1–30 Provisioning",
+        "rule001Safe": true,
+        "testedOn": "Verified against Station 2 read-only guardrails",
+        "notes": "Supports scoped per-agent tokens, deterministic heartbeats, and strict $0 spend caps."
+      },
+      "assignedAgents": [
+        {
+          "agentId": "muse",
+          "agentName": "Muse",
+          "lane": "Codex agent session verification & Nexus connectivity",
+          "assignedAt": "2026-12-15T04:18:28.891Z",
+          "assignedBy": "Research Coordinator",
+          "dedupeKey": "c2eb1a2098d3dae63a48"
+        }
+      ],
+      "potentialBenefits": [
+        "Improves diagnostic clarity when verifying all newly provisioned Codex agents",
+        "Prevents overlapping agent research runs via deterministic task locks"
+      ],
+      "unresolvedBlockers": [
+        "Priority 5: AI agent connectivity — latest agent sessions remain unverified",
+        "Major blocker: Station 2 — verify every new control works with the actual PC backend"
+      ],
+      "implementationProgress": {
+        "pct": 55,
+        "stage": "compatibility_checked",
+        "lastUpdateNote": "Handshake schema aligned with Station 2 Connection Doctor; awaiting live PC agent responses."
+      },
+      "readOnlyLocked": true,
+      "securityReviewState": "read_only_only",
+      "approvalRequestId": null
+    }
+  ],
+  "summaryConfig": {
+    "enabled": true,
+    "scheduleTime": "07:30",
+    "timezone": "America/Los_Angeles",
+    "sources": {
+      "publicGithubRepos": true,
+      "developerDocs": true,
+      "moddingCommunities": true,
+      "accessibleDiscordAnnouncements": true
+    },
+    "watchedCategories": [
+      "ghosts",
+      "zombies",
+      "native_compiler",
+      "fps",
+      "weapons",
+      "characters",
+      "ai_integration",
+      "map_development"
+    ],
+    "readOnlyByDefault": true,
+    "requireReviewBeforeInstall": true,
+    "zeroSpendLocked": true,
+    "rule001Enforced": true,
+    "updatedAt": "2026-12-16T16:18:28.890Z",
+    "updatedBy": "Station 2 Policy Default"
+  },
+  "latestDigest": {
+    "digestId": "digest-mxqc4eqk-1dc175",
+    "generatedAt": "2026-12-16T16:18:28.892Z",
+    "triggeredBy": "Station 2 Initial Sync",
+    "sourcesCovered": [
+      "github",
+      "docs",
+      "modding_community",
+      "discord"
+    ],
+    "totalDiscoveriesIndexed": 7,
+    "genuinelyNewCount": 4,
+    "duplicatesPreventedCount": 0,
+    "pendingSecurityReviewCount": 1,
+    "highlights": [
+      {
+        "discoveryId": "res-iw6-fastfile-oat",
+        "title": "OpenAssetTools (OAT) IW6 FastFile & Zone Unlinker Reference",
+        "sourceType": "github",
+        "isGenuinelyNew": true,
+        "keyTakeaway": "Accelerates Ghosts IW6 FastFile extraction for Point of Contact geometry and Extinction assets"
+      },
+      {
+        "discoveryId": "res-bo7-material-techset-spec",
+        "title": "DirectX 12 / BC7 Normal Map & Alpha-Test Material Pipeline Reference",
+        "sourceType": "docs",
+        "isGenuinelyNew": true,
+        "keyTakeaway": "Fixes transparent materials, missing textures, and inverted/missing normal maps across Giant, Kino, and Origins"
+      },
+      {
+        "discoveryId": "res-meshoptimizer-lod-drawcalls",
+        "title": "meshoptimizer — Automated LOD Simplification & Vertex Cache Optimization",
+        "sourceType": "github",
+        "isGenuinelyNew": true,
+        "keyTakeaway": "Automates multi-tier LOD generation for Nacht, Giant, Kino, Origins, and Mustafar"
+      },
+      {
+        "discoveryId": "res-discord-kronus-announcements",
+        "title": "Accessible Modding Discord Announcements — Kronus Hook & UI Menu Updates",
+        "sourceType": "discord",
+        "isGenuinelyNew": true,
+        "keyTakeaway": "Flags breaking Kronus loader updates before playtest builds are compiled"
+      },
+      {
+        "discoveryId": "res-kronus-native-map-loader",
+        "title": "Modding Community Notes: Standalone Zone Mounting & Runtime Map Switching",
+        "sourceType": "modding_community",
+        "isGenuinelyNew": false,
+        "keyTakeaway": "Unblocks independent custom map loading without hijacking stock retail host maps"
+      },
+      {
+        "discoveryId": "res-cod-weapon-rig-retarget",
+        "title": "Cast / SEAnim Open Model & Skeleton Retargeting Format Specification",
+        "sourceType": "github",
+        "isGenuinelyNew": false,
+        "keyTakeaway": "Standardizes Cryptid, Zombie, and character bone retargeting across Ghosts and BO3 imports"
+      }
+    ],
+    "sourceBreakdown": {
+      "github": 3,
+      "docs": 2,
+      "modding_community": 1,
+      "discord": 1
+    },
+    "liveGithubCheckNote": "Local verified research baseline loaded (read-only)."
+  },
+  "preventedDuplicates": [],
+  "coordination": {
+    "museLane": "Local PC scripts, Codex provisioning, Ghosts extraction staging & replacement reviewer coordination",
+    "kiloLane": "BO7 native material/map compiler repairs & format contracts",
+    "station2WebLane": "External Research Center UI tab, read-only GET /api/research/center bridge & Owner approval gating",
+    "nonConflictingFileLocksActive": true,
+    "lastVerifiedAt": "2026-12-16T16:18:28.890Z"
+  }
+}

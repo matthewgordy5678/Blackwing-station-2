@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download, RefreshCw, ShieldCheck } from 'lucide-react';
+import { station2Fetch } from '../services/station2Session';
 
 type NexusTaskStatus = 'queued' | 'in_progress' | 'verified' | 'blocked';
 
@@ -112,8 +113,8 @@ export function NexusIntegrationPanel({ mode }: NexusIntegrationPanelProps) {
     setBusyAction('sync');
     setNotice(null);
     try {
-      const res = await fetch('/api/nexus/sync', { method: 'POST' });
-      const data = (await res.json()) as {
+      const res = await station2Fetch('/api/nexus/sync', { method: 'POST' });
+      const data = (await res.json().catch(() => ({}))) as {
         syncedViaHttp?: boolean;
         message?: string;
         bridge?: NexusBridgeSnapshot;
@@ -140,8 +141,8 @@ export function NexusIntegrationPanel({ mode }: NexusIntegrationPanelProps) {
     setBusyAction('muse');
     setNotice(null);
     try {
-      const res = await fetch('/api/nexus/muse-audit', { method: 'POST' });
-      const data = (await res.json()) as {
+      const res = await station2Fetch('/api/nexus/muse-audit', { method: 'POST' });
+      const data = (await res.json().catch(() => ({}))) as {
         audit?: MuseAudit;
         state?: NexusBridgeSnapshot;
         error?: string;
@@ -169,12 +170,12 @@ export function NexusIntegrationPanel({ mode }: NexusIntegrationPanelProps) {
   async function handleTaskStatusChange(taskId: string, status: NexusTaskStatus) {
     setBusyAction(taskId);
     try {
-      const res = await fetch(`/api/nexus/tasks/${encodeURIComponent(taskId)}`, {
+      const res = await station2Fetch(`/api/nexus/tasks/${encodeURIComponent(taskId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
       });
-      const data = (await res.json()) as { bridge?: NexusBridgeSnapshot; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { bridge?: NexusBridgeSnapshot; error?: string };
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       if (data.bridge) setBridge(data.bridge);
     } catch (err) {
@@ -195,12 +196,12 @@ export function NexusIntegrationPanel({ mode }: NexusIntegrationPanelProps) {
     setBusyAction('reconcile');
     setNotice(null);
     try {
-      const res = await fetch('/api/nexus/reconcile', {
+      const res = await station2Fetch('/api/nexus/reconcile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ diffText }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         reconciliation?: DeepSeekReconciliation;
         state?: NexusBridgeSnapshot;
         error?: string;
@@ -246,7 +247,7 @@ export function NexusIntegrationPanel({ mode }: NexusIntegrationPanelProps) {
     setBusyAction('evidence');
     setNotice(null);
     try {
-      const res = await fetch('/api/nexus/evidence', {
+      const res = await station2Fetch('/api/nexus/evidence', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

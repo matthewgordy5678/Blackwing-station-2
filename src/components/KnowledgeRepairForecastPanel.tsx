@@ -13,7 +13,7 @@ import {
   TrendingUp,
   Wrench,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { station2Fetch } from '../services/station2Session';
 
 type PanelMode = 'knowledge' | 'repair' | 'forecast';
 
@@ -185,9 +185,9 @@ export const KnowledgeRepairForecastPanel: React.FC<Props> = ({ mode }) => {
     e.preventDefault();
     setNotice(null);
     setErrorMsg(null);
-    const res = await fetch('/api/command-center/knowledge/import', {
+    const res = await station2Fetch('/api/command-center/knowledge/import', {
       method: 'POST',
-      headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: importTitle,
         format: importFormat,
@@ -213,9 +213,9 @@ export const KnowledgeRepairForecastPanel: React.FC<Props> = ({ mode }) => {
     e.preventDefault();
     setNotice(null);
     setErrorMsg(null);
-    const res = await fetch('/api/command-center/knowledge/handoff', {
+    const res = await station2Fetch('/api/command-center/knowledge/handoff', {
       method: 'POST',
-      headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         taskTitle: handoffTask,
         targetAgentId: handoffAgent,
@@ -241,9 +241,9 @@ export const KnowledgeRepairForecastPanel: React.FC<Props> = ({ mode }) => {
     e.preventDefault();
     setNotice(null);
     setErrorMsg(null);
-    const res = await fetch('/api/command-center/repair/detect', {
+    const res = await station2Fetch('/api/command-center/repair/detect', {
       method: 'POST',
-      headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: repairTitle,
         source: repairSource,
@@ -272,9 +272,9 @@ export const KnowledgeRepairForecastPanel: React.FC<Props> = ({ mode }) => {
     e.preventDefault();
     setNotice(null);
     setErrorMsg(null);
-    const res = await fetch('/api/command-center/hub-sync/report', {
+    const res = await station2Fetch('/api/command-center/hub-sync/report', {
       method: 'POST',
-      headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: syncTitle,
         summary: syncSummary,
@@ -317,7 +317,7 @@ export const KnowledgeRepairForecastPanel: React.FC<Props> = ({ mode }) => {
                   <span>Universal AI Knowledge &amp; Project Memory ({kbEntries.length})</span>
                 </h2>
                 <p className="text-xs text-[#8C9AB0]">
-                  Shared across ChatGPT, Codex, Claude, Gemini, Antigravity, Muse, Kilo &amp; Ollama — preserves verified discoveries, failed hypotheses, and compiler contracts.
+                  Shared across ChatGPT, Codex 1–30, Claude, Gemini, Antigravity, Muse &amp; Kilo (Ollama excluded) — preserves verified discoveries, failed hypotheses, and compiler contracts.
                 </p>
               </div>
               <button
@@ -409,7 +409,7 @@ export const KnowledgeRepairForecastPanel: React.FC<Props> = ({ mode }) => {
                   <option value="muse">Target: Muse</option>
                   <option value="antigravity">Target: Antigravity</option>
                   <option value="kilo">Target: Kilo</option>
-                  <option value="ollama">Target: Ollama</option>
+                  <option value="chatgpt">Target: ChatGPT</option>
                 </select>
                 <select
                   value={handoffMap}

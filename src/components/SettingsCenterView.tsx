@@ -564,7 +564,7 @@ export const SettingsCenterView: React.FC<SettingsCenterViewProps> = ({
                 Primary Workers — Blackwing Nexus Bridge &amp; Local PC AIs (No API Key Required)
               </h2>
               <p className="mt-0.5 text-xs text-[var(--bw-muted)]">
-                Codex, Claude, Muse, Antigravity, Kilo, and local Ollama workers connect directly through your authorized bridge at $0 cost.
+                Codex 1–30, Claude, Muse, Antigravity, Kilo, and newly authenticated T3 workers connect directly through your authorized Nexus bridge at $0 cost (Ollama excluded).
               </p>
             </div>
 

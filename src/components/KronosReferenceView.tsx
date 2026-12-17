@@ -13,6 +13,7 @@ import {
   generateMergedF7MenuLua,
   type KronosCompatCheckResult,
 } from '../../compiler_tools/kronosCompatibilityEngine';
+import { getStation2AuthHeaders, notifyStation2AuthRequired } from '../services/station2Session';
 
 interface KronosReferenceViewProps {
   state: WorkspaceState;
@@ -44,7 +45,7 @@ export function KronosReferenceView({
     try {
       const res = await fetch('/api/kronos/compat-audit', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ hostMap: 'zm_sat_firefly', collisionTileCount: 4, collisionF3Flag: 1 }),
       });
       if (res.ok) {
@@ -62,6 +63,9 @@ export function KronosReferenceView({
           overheadMs: data.estimatedMenuOverheadMs,
           broadcastAgents: data.broadcastToNexusAgents ?? [],
         });
+      } else if (res.status === 401 || res.status === 403) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        notifyStation2AuthRequired(err.error);
       }
     } finally {
       setAuditing(false);

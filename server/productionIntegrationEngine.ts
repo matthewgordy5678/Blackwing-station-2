@@ -117,10 +117,12 @@ function makeId(prefix: string): string {
 }
 
 export class ProductionIntegrationEngine {
+  private readonly dataDir: string;
   private readonly statePath: string;
   private state: ProductionIntegrationDiskState;
 
-  constructor(private readonly dataDir: string) {
+  constructor(dataDir: string) {
+    this.dataDir = dataDir;
     fs.mkdirSync(this.dataDir, { recursive: true });
     this.statePath = path.join(this.dataDir, 'production-integration-state.json');
     this.state = this.loadOrInit();
@@ -731,6 +733,44 @@ def scan_local_reports():
     return reports
 
 
+def scan_local_map_manifests():
+    discovered = []
+    maps_dir = pathlib.Path(os.environ.get("BLACKWING_MAPS_DIR", "./maps"))
+    if not maps_dir.exists() or not maps_dir.is_dir():
+        return discovered
+    for manifest_path in sorted(maps_dir.glob("*_manifest.json"))[:40]:
+        try:
+            data = json.loads(manifest_path.read_text(encoding="utf-8", errors="ignore"))
+            if isinstance(data, dict) and data.get("mapId"):
+                data.setdefault("syncSource", "pc_manifest")
+                data.setdefault("summary", f"Synced local PC manifest {manifest_path.name}")
+                discovered.append(data)
+        except Exception:
+            pass
+    for ff_path in sorted(maps_dir.glob("*.ff"))[:40]:
+        try:
+            stem = ff_path.stem.lower()
+            clean_id = stem.replace("zm_bw_", "").replace("ext_bw_", "").replace("zm_", "").replace("ext_", "")
+            if not clean_id:
+                continue
+            stat = ff_path.stat()
+            discovered.append({
+                "mapId": clean_id,
+                "mode": "extinction" if stem.startswith("ext_") else "zombies",
+                "syncSource": "pc_manifest",
+                "summary": f"Detected local FastFile {ff_path.name} ({round(stat.st_size / (1024 * 1024), 2)} MB)",
+                "compilerBuild": {
+                    "status": "compiled_offline",
+                    "fastFilePath": ff_path.name,
+                    "fastFileSizeMb": round(stat.st_size / (1024 * 1024), 2),
+                    "lastBuildAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stat.st_mtime)),
+                },
+            })
+        except Exception:
+            pass
+    return discovered
+
+
 def main():
     if not WRITE_TOKEN:
         print("ERROR: Set BLACKWING_WRITE_TOKEN environment variable first.", file=sys.stderr)
@@ -739,6 +779,7 @@ def main():
     host = socket.gethostname()
     backoff = 5
     last_report_hash = None
+    last_maps_hash = None
     print(f"[Blackwing Production Sync] Host={host} -> Hub={HUB_URL} (v{AGENT_VERSION})")
 
     while True:
@@ -770,6 +811,15 @@ def main():
                         "reports": reports,
                     })
                     last_report_hash = bundle_hash
+
+            # Auto-discover & sync local map manifests / compiled .ff outputs
+            map_payloads = scan_local_map_manifests()
+            if map_payloads:
+                maps_hash = hashlib.sha256(json.dumps(map_payloads, sort_keys=True).encode("utf-8")).hexdigest()
+                if maps_hash != last_maps_hash:
+                    for mp in map_payloads:
+                        api_call("POST", "/api/command-center/maps/sync", mp)
+                    last_maps_hash = maps_hash
 
             # Poll & execute strictly allowlisted remote commands (shell=False)
             pending = api_call("GET", "/api/command-center/pc/commands/pending").get("commands", [])

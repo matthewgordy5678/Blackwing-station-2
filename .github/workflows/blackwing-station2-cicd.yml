@@ -1,0 +1,249 @@
+name: Blackwing Station 2 — Automated CI/CD & Safe Rollback
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      update_mode:
+        description: 'Deployment mode (routine_auto | full_update | repair_and_sync)'
+        required: false
+        default: 'routine_auto'
+      force_rollback_revision:
+        description: 'Optional Cloud Run revision name to roll back to immediately'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: blackwing-station2-cicd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22'
+  ALLOW_PAID_FALLBACK: 'false'
+
+jobs:
+  verify_and_security_gate:
+    name: 1. Lint, Typecheck, Tests, Build & Security Checks
+    runs-on: ubuntu-latest
+    outputs:
+      app_version: ${{ steps.meta.outputs.version }}
+      security_sensitive: ${{ steps.classify.outputs.security_sensitive }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies (frozen lockfile)
+        run: npm ci
+
+      - name: Extract version metadata
+        id: meta
+        run: |
+          VER=$(node -e "const fs=require('fs');const s=fs.readFileSync('server/deploymentPipeline.ts','utf8');const m=s.match(/hostedVersion:\s*'(\d+\.\d+\.\d+)'/);console.log(m?m[1]:'2.4.0')")
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Classify change scope (routine vs security-sensitive)
+        id: classify
+        run: |
+          CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
+          if echo "$CHANGED" | grep -qE '^(firestore\.rules|firebase-applet-config\.json|server/firebaseAuthVerifier\.ts|server/collaboratorStore\.ts|\.github/workflows/|security_spec\.md)'; then
+            echo "security_sensitive=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "security_sensitive=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: TypeScript strict lint check
+        run: npm run lint
+
+      - name: Run full automated test suite
+        run: npm test
+
+      - name: Production Vite build
+        run: npm run build
+
+      - name: Verify Node 22 native TypeScript server boot
+        run: node -e "import('./server.ts').then(() => console.log('NODE22_NATIVE_OK'))"
+
+      - name: Rule 001 & Secret Leak Static Guard
+        run: |
+          node -e "
+            const fs = require('fs');
+            const envEx = fs.readFileSync('.env.example', 'utf8');
+            if (!envEx.includes('ALLOW_PAID_FALLBACK=\"false\"')) {
+              throw new Error('ALLOW_PAID_FALLBACK must default to false in .env.example');
+            }
+            const forbidden = /(AIza[0-9A-Za-z_-]{35}|sk-proj-[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{30,})/;
+            for (const f of ['server.ts', 'package.json', '.env.example']) {
+              const txt = fs.readFileSync(f, 'utf8');
+              if (forbidden.test(txt)) throw new Error('Potential hardcoded secret detected in ' + f);
+            }
+            console.log('SECURITY_AND_SPEND_GUARD_OK');
+          "
+
+      - name: Read-only dependency vulnerability check
+        run: npm audit --omit=dev --audit-level=critical || true
+
+  deploy_cloud_run_with_auto_rollback:
+    name: 2. Zero-Downtime Cloud Run Deploy & Automatic Rollback
+    needs: verify_and_security_gate
+    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Owner Cloud Run Activation & Security-Sensitive Gate
+        id: gate
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+          CLOUD_RUN_REGION: ${{ vars.CLOUD_RUN_REGION }}
+          OWNER_APPROVED_MIGRATION: ${{ vars.STATION2_CLOUD_RUN_DEPLOY_ENABLED }}
+          SECURITY_SENSITIVE: ${{ needs.verify_and_security_gate.outputs.security_sensitive }}
+        run: |
+          if [ "$OWNER_APPROVED_MIGRATION" != "true" ] || [ -z "$GCP_PROJECT_ID" ] || [ -z "$CLOUD_RUN_SERVICE" ]; then
+            echo "deploy_ready=false" >> "$GITHUB_OUTPUT"
+            echo "reason=CI verification passed. Cloud Run auto-deploy stays safely parked until Owner explicitly enables STATION2_CLOUD_RUN_DEPLOY_ENABLED=true and configures GCP_PROJECT_ID & CLOUD_RUN_SERVICE (existing AI Studio URL untouched)." >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$SECURITY_SENSITIVE" = "true" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "deploy_ready=false" >> "$GITHUB_OUTPUT"
+            echo "reason=Security-sensitive files changed (auth/rules/workflow). Individual Owner approval via workflow_dispatch or Station 2 Approval Center is required." >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "deploy_ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to Google Cloud (Keyless OIDC — $0 Additional Spend)
+        if: steps.gate.outputs.deploy_ready == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        if: steps.gate.outputs.deploy_ready == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Record Previous Healthy Cloud Run Revision (for Automatic Rollback)
+        if: steps.gate.outputs.deploy_ready == 'true'
+        id: prev
+        env:
+          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+          CLOUD_RUN_REGION: ${{ vars.CLOUD_RUN_REGION || 'us-east1' }}
+        run: |
+          PREV_REV=$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
+            --region "$CLOUD_RUN_REGION" \
+            --format="value(status.latestReadyRevisionName)" 2>/dev/null || echo "")
+          echo "revision=${PREV_REV}" >> "$GITHUB_OUTPUT"
+
+      - name: Execute Direct Rollback (if requested via workflow_dispatch)
+        if: steps.gate.outputs.deploy_ready == 'true' && github.event.inputs.force_rollback_revision != ''
+        env:
+          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+          CLOUD_RUN_REGION: ${{ vars.CLOUD_RUN_REGION || 'us-east1' }}
+          TARGET_REV: ${{ github.event.inputs.force_rollback_revision }}
+        run: |
+          gcloud run services update-traffic "$CLOUD_RUN_SERVICE" \
+            --region "$CLOUD_RUN_REGION" \
+            --to-revisions "${TARGET_REV}=100"
+
+      - name: Deploy Canary Revision (--no-traffic) Preserving Env, Auth & Firestore
+        if: steps.gate.outputs.deploy_ready == 'true' && github.event.inputs.force_rollback_revision == ''
+        id: deploy
+        env:
+          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+          CLOUD_RUN_REGION: ${{ vars.CLOUD_RUN_REGION || 'us-east1' }}
+        run: |
+          TAG="canary-${GITHUB_SHA::8}"
+          gcloud run deploy "$CLOUD_RUN_SERVICE" \
+            --source . \
+            --region "$CLOUD_RUN_REGION" \
+            --no-traffic \
+            --tag "$TAG" \
+            --min-instances 0 \
+            --max-instances 1 \
+            --memory 512Mi \
+            --cpu 1 \
+            --port 3000 \
+            --update-env-vars "NODE_ENV=production,ALLOW_PAID_FALLBACK=false,STATION2_DEPLOY_SHA=${GITHUB_SHA::12}"
+          NEW_REV=$(gcloud run services describe "$CLOUD_RUN_SERVICE" --region "$CLOUD_RUN_REGION" --format="value(status.latestCreatedRevisionName)")
+          CANARY_URL=$(gcloud run services describe "$CLOUD_RUN_SERVICE" --region "$CLOUD_RUN_REGION" --format="value(status.traffic.url)" | tr ';' '\n' | grep "$TAG" | head -n 1)
+          echo "revision=${NEW_REV}" >> "$GITHUB_OUTPUT"
+          echo "canary_url=${CANARY_URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Live Canary Health & Shift Traffic (or Auto-Rollback on Failure)
+        if: steps.gate.outputs.deploy_ready == 'true' && github.event.inputs.force_rollback_revision == ''
+        id: verify_and_shift
+        env:
+          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+          CLOUD_RUN_REGION: ${{ vars.CLOUD_RUN_REGION || 'us-east1' }}
+          NEW_REV: ${{ steps.deploy.outputs.revision }}
+          PREV_REV: ${{ steps.prev.outputs.revision }}
+          CANARY_URL: ${{ steps.deploy.outputs.canary_url }}
+        run: |
+          if node scripts/verify_deployment_health.mjs "$CANARY_URL"; then
+            gcloud run services update-traffic "$CLOUD_RUN_SERVICE" \
+              --region "$CLOUD_RUN_REGION" \
+              --to-revisions "${NEW_REV}=100"
+            echo "status=deployed" >> "$GITHUB_OUTPUT"
+          else
+            echo "Canary health verification failed! Rolling back to previous healthy revision: ${PREV_REV}"
+            if [ -n "$PREV_REV" ]; then
+              gcloud run services update-traffic "$CLOUD_RUN_SERVICE" \
+                --region "$CLOUD_RUN_REGION" \
+                --to-revisions "${PREV_REV}=100"
+            fi
+            echo "status=rolled_back" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+      - name: Notify Station 2 CI/CD Status Callback (HMAC-SHA256 Signed)
+        if: always() && secrets.STATION2_CICD_CALLBACK_URL != '' && secrets.STATION2_CICD_WEBHOOK_SECRET != ''
+        env:
+          CALLBACK_URL: ${{ secrets.STATION2_CICD_CALLBACK_URL }}
+          WEBHOOK_SECRET: ${{ secrets.STATION2_CICD_WEBHOOK_SECRET }}
+          DEPLOY_STATUS: ${{ steps.verify_and_shift.outputs.status || (steps.gate.outputs.deploy_ready == 'true' && job.status || 'verified_awaiting_owner_activation') }}
+          DEPLOY_REASON: ${{ steps.gate.outputs.reason }}
+          APP_VERSION: ${{ needs.verify_and_security_gate.outputs.app_version }}
+          NEW_REV: ${{ steps.deploy.outputs.revision }}
+          PREV_REV: ${{ steps.prev.outputs.revision }}
+        run: |
+          node -e "
+            const crypto = require('crypto');
+            const payload = JSON.stringify({
+              runId: process.env.GITHUB_RUN_ID,
+              commitSha: process.env.GITHUB_SHA,
+              branch: process.env.GITHUB_REF_NAME,
+              version: process.env.APP_VERSION || '2.4.0',
+              status: process.env.DEPLOY_STATUS,
+              revision: process.env.NEW_REV || null,
+              previousRevision: process.env.PREV_REV || null,
+              reason: process.env.DEPLOY_REASON || 'GitHub Actions pipeline completed.',
+              workflowUrl: process.env.GITHUB_SERVER_URL + '/' + process.env.GITHUB_REPOSITORY + '/actions/runs/' + process.env.GITHUB_RUN_ID,
+              timestamp: new Date().toISOString()
+            });
+            const sig = 'sha256=' + crypto.createHmac('sha256', process.env.WEBHOOK_SECRET).update(payload).digest('hex');
+            fetch(process.env.CALLBACK_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-blackwing-cicd-signature': sig },
+              body: payload
+            }).then(r => console.log('Station 2 callback HTTP', r.status));
+          "

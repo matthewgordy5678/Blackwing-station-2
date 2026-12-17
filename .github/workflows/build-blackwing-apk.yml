@@ -1,0 +1,56 @@
+name: Build Blackwing Station 2 Android APK ($0 Free)
+
+on:
+  workflow_dispatch:
+    inputs:
+      hub_url:
+        description: 'Target Station 2 HTTPS URL (defaults to STATION2_PUBLIC_URL or fallback)'
+        required: false
+        default: ''
+  push:
+    branches: [ main ]
+    paths:
+      - 'server/apkBuilder.ts'
+      - 'scripts/generate_android_apk_project.mjs'
+      - '.github/workflows/build-blackwing-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build_android_apk:
+    name: Compile Installable Android APK ($0)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Generate Android APK Project
+        env:
+          STATION2_PUBLIC_URL: ${{ github.event.inputs.hub_url || vars.STATION2_PUBLIC_URL || 'https://blackwing-station-2.ai.studio' }}
+        run: node scripts/generate_android_apk_project.mjs build/android-apk-project
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug & Release APKs
+        working-directory: build/android-apk-project
+        run: gradle assembleDebug assembleRelease
+
+      - name: Upload Blackwing Station 2 APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: blackwing-station2-android-apk
+          path: build/android-apk-project/app/build/outputs/apk/**/*.apk
+          retention-days: 30

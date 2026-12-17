@@ -13,6 +13,7 @@ import type {
 } from '../../compiler_tools/toolDoctorEngine';
 import { INITIAL_INGAME_VERIFICATION_ITEMS } from '../../compiler_tools/toolDoctorEngine';
 import { InGameDebuggerAndRegressionPanel } from './ReliabilitySuitePanels';
+import { station2Fetch } from '../services/station2Session';
 
 interface PlaytestPreflightResult {
   ranAt: string;
@@ -38,14 +39,30 @@ export const PlaytestCenterView: React.FC<PlaytestCenterViewProps> = ({
   ownerLaunchApproved,
   onNavigateSettings,
 }) => {
-  const [playtestTab, setPlaytestTab] = useState<'preflight' | 'debugger'>('preflight');
+  const [playtestTab, setPlaytestTab] = useState<'preflight' | 'ingame-menu' | 'debugger'>('preflight');
   const [items, setItems] = useState<InGameVerificationItem[]>(INITIAL_INGAME_VERIFICATION_ITEMS);
+  const [inGameMenu, setInGameMenu] = useState<{
+    referenceTitle: string;
+    referenceLocked: boolean;
+    trackedSeparatelyFromHubUi: boolean;
+    entries: Array<{
+      id: string;
+      slotOrder: number;
+      label: string;
+      group: 'stock_preserved' | 'blackwing_addition';
+      implementationStatus: string;
+      liveVerifiedInBo7: boolean;
+      notes: string;
+      lastUpdatedAt: string;
+    }>;
+  } | null>(null);
   const [selectedMap, setSelectedMap] = useState('zm_factory');
   const [preflight, setPreflight] = useState<PlaytestPreflightResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [evidenceInput, setEvidenceInput] = useState('');
   const [ownerConfirmed, setOwnerConfirmed] = useState(false);
+  const [pcConnected, setPcConnected] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
@@ -56,13 +73,45 @@ export const PlaytestCenterView: React.FC<PlaytestCenterViewProps> = ({
         if (data?.lastPreflight) setPreflight(data.lastPreflight);
       })
       .catch(() => {});
+    fetch('/api/command-center/in-game-menu', { headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { inGameMenu?: typeof inGameMenu } | null) => {
+        if (data?.inGameMenu) setInGameMenu(data.inGameMenu);
+      })
+      .catch(() => {});
+    fetch('/api/command-center/pc/game-status', { headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { pcConnected?: boolean } | null) => {
+        if (data) setPcConnected(Boolean(data.pcConnected));
+      })
+      .catch(() => {});
   }, []);
+
+  async function updateMenuEntryStatus(entryId: string, implementationStatus: string) {
+    setFeedback(null);
+    try {
+      const res = await station2Fetch(`/api/command-center/in-game-menu/${encodeURIComponent(entryId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ implementationStatus }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; inGameMenu?: typeof inGameMenu };
+      if (!res.ok || !data.ok) {
+        setFeedback({ kind: 'error', text: data.error ?? 'Sign in as Owner or approved Editor to update menu tracker.' });
+      } else if (data.inGameMenu) {
+        setInGameMenu(data.inGameMenu);
+        setFeedback({ kind: 'ok', text: `Updated BO7 in-game menu slot status to ${implementationStatus}.` });
+      }
+    } catch {
+      setFeedback({ kind: 'error', text: 'Failed updating in-game menu tracker.' });
+    }
+  }
 
   async function runPreflight() {
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/playtest/preflight', {
+      const res = await station2Fetch('/api/playtest/preflight', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -70,9 +119,9 @@ export const PlaytestCenterView: React.FC<PlaytestCenterViewProps> = ({
           packNames: [selectedMap, 'bw_kronos_rules', 'bw_custom_weapons'],
         }),
       });
-      const data = (await res.json()) as { preflight?: PlaytestPreflightResult; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { preflight?: PlaytestPreflightResult; error?: string };
       if (!res.ok) {
-        setFeedback({ kind: 'error', text: data.error ?? 'Preflight check failed.' });
+        setFeedback({ kind: 'error', text: data.error ?? 'Sign in as Owner or Editor to run preflight checks.' });
       } else if (data.preflight) {
         setPreflight(data.preflight);
         setFeedback({
@@ -87,10 +136,62 @@ export const PlaytestCenterView: React.FC<PlaytestCenterViewProps> = ({
     }
   }
 
+  async function stageAuthorizedLaunch() {
+    if (!ownerLaunchApproved) {
+      setFeedback({
+        kind: 'error',
+        text: 'Owner Launch Approval Gate is currently locked — opening Settings so you can authorize it first.',
+      });
+      onNavigateSettings();
+      return;
+    }
+    if (!pcConnected) {
+      setFeedback({
+        kind: 'error',
+        text: 'PC Bridge is offline — start your authenticated Windows Blackwing PC Bridge (Remote Control → Remote PC & Nexus Bridge) before staging a BO7 Kronos launch.',
+      });
+      return;
+    }
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await station2Fetch('/api/command-center/pc/game-control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'launch_kronus_mod',
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        message?: string;
+        approval?: { id?: string };
+      };
+      if (!res.ok || !data.ok) {
+        setFeedback({
+          kind: 'error',
+          text: data.error ?? 'Owner authentication & online PC Bridge required to request BO7 Kronos launch.',
+        });
+      } else {
+        setFeedback({
+          kind: 'ok',
+          text:
+            data.message ??
+            `Owner approval request (${data.approval?.id ?? 'pending'}) created for BO7 Kronos launch (${selectedMap}). Approve it in Settings → Owner Approvals to dispatch to your connected PC Bridge.`,
+        });
+      }
+    } catch {
+      setFeedback({ kind: 'error', text: 'Could not reach Station 2 PC game-control endpoint.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submitVerification(itemId: string, targetStatus: ToolHealthStatus) {
     setFeedback(null);
     try {
-      const res = await fetch('/api/playtest/verify-item', {
+      const res = await station2Fetch('/api/playtest/verify-item', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -100,12 +201,12 @@ export const PlaytestCenterView: React.FC<PlaytestCenterViewProps> = ({
           runtimeEvidenceNote: evidenceInput,
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         verificationItems?: InGameVerificationItem[];
         error?: string;
       };
       if (!res.ok) {
-        setFeedback({ kind: 'error', text: data.error ?? 'Honesty guard blocked status update.' });
+        setFeedback({ kind: 'error', text: data.error ?? 'Honesty guard or auth blocked status update.' });
         return;
       }
       if (data.verificationItems) {
@@ -131,13 +232,14 @@ export const PlaytestCenterView: React.FC<PlaytestCenterViewProps> = ({
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--bw-border)] pb-3">
         {[
           { id: 'preflight' as const, label: 'Preflight & 14-Point Checklist' },
+          { id: 'ingame-menu' as const, label: 'In-Game Menu Development (BO7)' },
           { id: 'debugger' as const, label: 'In-Game Debugger & Regression Lab' },
         ].map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setPlaytestTab(tab.id)}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
               playtestTab === tab.id
                 ? 'bg-red-600 text-white'
                 : 'border border-[var(--bw-border)] bg-[var(--bw-surface)] text-[var(--bw-muted)] hover:text-[var(--bw-text)]'
@@ -150,6 +252,76 @@ export const PlaytestCenterView: React.FC<PlaytestCenterViewProps> = ({
 
       {playtestTab === 'debugger' ? (
         <InGameDebuggerAndRegressionPanel />
+      ) : playtestTab === 'ingame-menu' ? (
+        <section className="rounded-xl border border-[var(--bw-border)] bg-[var(--bw-surface)] p-5 space-y-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2 className="font-display text-lg font-bold text-[var(--bw-text)]">
+                {inGameMenu?.referenceTitle ?? "Matthew's Approved Blackwing BO7 In-Game Menu Reference"}
+              </h2>
+              <p className="mt-1 text-xs text-[var(--bw-muted)]">
+                Tracked strictly separately from the Station 2 Web Hub UI. Preserves your approved BO7 menu design exactly without visual redesign: stock entries (Campaign, Multiplayer, Zombies, Endgame) plus Extinction and Blackwing Custom Maps.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-mono text-emerald-700 dark:text-emerald-300 shrink-0">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Design Reference Locked
+            </span>
+          </div>
+
+          {feedback && (
+            <div
+              role="status"
+              className={`rounded-md border px-3 py-2 text-xs ${
+                feedback.kind === 'error'
+                  ? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300'
+                  : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              }`}
+            >
+              {feedback.text}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {(inGameMenu?.entries ?? []).map((entry) => (
+              <div
+                key={entry.id}
+                className={`rounded-lg border p-3.5 space-y-2 ${
+                  entry.group === 'blackwing_addition'
+                    ? 'border-red-500/40 bg-red-500/5'
+                    : 'border-[var(--bw-border)] bg-[var(--bw-surface-alt)]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-mono text-[10px] uppercase text-[var(--bw-muted)]">
+                      Slot #{entry.slotOrder} · {entry.group === 'blackwing_addition' ? 'Blackwing Addition' : 'Stock Preserved'}
+                    </div>
+                    <div className="text-sm font-bold text-[var(--bw-text)]">{entry.label}</div>
+                  </div>
+                  <span className="font-mono text-[10px] uppercase font-semibold text-amber-700 dark:text-amber-400">
+                    {entry.liveVerifiedInBo7 ? 'LIVE VERIFIED' : entry.implementationStatus.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--bw-muted)]">{entry.notes}</p>
+                {entry.group === 'blackwing_addition' && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {(['ui_hook_in_progress', 'offline_tested'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => void updateMenuEntryStatus(entry.id, st)}
+                        className="rounded border border-[var(--bw-border)] bg-[var(--bw-surface)] px-2 py-1 text-[11px] font-medium text-[var(--bw-text)] hover:bg-[var(--bw-surface-hover)]"
+                      >
+                        Mark {st.replace(/_/g, ' ')}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
       ) : (
         <>
       {/* Automatic Game Test Center Header */}
@@ -215,16 +387,27 @@ export const PlaytestCenterView: React.FC<PlaytestCenterViewProps> = ({
             </button>
             <button
               type="button"
-              disabled={!ownerLaunchApproved}
+              disabled={busy || (ownerLaunchApproved && !pcConnected)}
+              onClick={() => void stageAuthorizedLaunch()}
               title={
-                ownerLaunchApproved
-                  ? 'Launch authorized local Kronos test script on PC'
-                  : 'Blocked until Owner Launch Approval Gate is authorized in Settings'
+                !ownerLaunchApproved
+                  ? 'Click to open Settings and authorize Owner Launch Approval Gate'
+                  : !pcConnected
+                    ? 'Disabled: Windows PC Bridge is currently offline. Connect it in Remote Control first.'
+                    : 'Request Owner-approved BO7 Kronos launch via connected PC Bridge'
               }
-              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface)] px-3.5 py-2 text-xs font-medium text-[var(--bw-text)] disabled:cursor-not-allowed disabled:opacity-50"
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-xs font-medium transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                ownerLaunchApproved && pcConnected
+                  ? 'border-emerald-500/50 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600/25'
+                  : 'border-amber-500/40 bg-[var(--bw-surface)] text-[var(--bw-text)] hover:bg-[var(--bw-surface-hover)]'
+              }`}
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              {ownerLaunchApproved ? 'Stage Authorized Launch' : 'Launch Locked (Needs Approval)'}
+              {!ownerLaunchApproved
+                ? 'Unlock Launch Approval →'
+                : !pcConnected
+                  ? 'Launch Unavailable (PC Offline)'
+                  : 'Request Kronos Launch'}
             </button>
           </div>
         </div>

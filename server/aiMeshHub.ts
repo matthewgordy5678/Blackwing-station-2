@@ -88,6 +88,8 @@ export interface VerifiedExchangeRecord {
   challengeEchoVerified?: boolean;
   lastHeartbeatAt?: string | null;
   lastResponseAt?: string | null;
+  lastAcknowledgedAt?: string | null;
+  credentialExpiresAt?: string | null;
   evidenceSummary?: string | null;
 }
 
@@ -125,6 +127,7 @@ export interface AiAgentWithStatus extends AiAgentDefinition {
   paused: boolean;
   workState: AgentWorkState;
   currentTaskId: string | null;
+  excludedFromDevAssignments: boolean;
   permissions: AgentPermissions;
   verifiedExchange: VerifiedExchangeRecord;
 }
@@ -267,6 +270,21 @@ export interface ParallelLockState {
   linkerLock: { agentId: string; taskId: string; lockedAt: string } | null;
 }
 
+export interface ChatGptCompletionReport {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  agentId: string;
+  agentName: string;
+  reportedAt: string;
+  summary: string;
+  filesModified: string[];
+  verificationStatus: 'offline_verified' | 'needs_review' | 'blocked';
+  deliveredToChatGptViaNexus: boolean;
+  nextTaskAutoRequested: boolean;
+  nextTaskId: string | null;
+}
+
 interface PersistedAiMeshState {
   version: 2;
   emergencyStopped: boolean;
@@ -284,6 +302,14 @@ interface PersistedAiMeshState {
   bridgeHeartbeat: LocalBridgeHeartbeat | null;
   autopilot: AutopilotState;
   providerPolicies: Record<string, ProviderOwnerPolicy>;
+  chatgptReports?: ChatGptCompletionReport[];
+  coordinatorFailover?: {
+    activeCoordinatorId: string | null;
+    failoverTriggeredAt: string | null;
+    failoverBy: string | null;
+    reason: string | null;
+    reassignedTaskIds: string[];
+  };
 }
 
 export const BUILTIN_AI_CATALOG: AiAgentDefinition[] = [
@@ -632,12 +658,32 @@ export const BUILTIN_AI_CATALOG: AiAgentDefinition[] = [
   // ── Coding Agents & IDE Assistants (Autonomous Inbox / MCP Pollers) ──────
   {
     id: 'agent-claude-code',
-    name: 'Claude Code CLI',
+    name: 'Claude Code CLI (Agent 1)',
     vendor: 'Anthropic',
     category: 'coding_agent',
     protocol: 'bridge-poller',
     role: 'Terminal coding agent (auto-detected on PC & polls /api/ai-mesh/inbox/agent-claude-code)',
     defaultModel: 'claude-code',
+    builtIn: true,
+  },
+  {
+    id: 'agent-claude-2',
+    name: 'Claude Code 2 (Compiler & Material Pipeline)',
+    vendor: 'Anthropic',
+    category: 'coding_agent',
+    protocol: 'bridge-poller',
+    role: 'Secondary Claude agent focused on BO7 material/normal-map repairs & native map loading',
+    defaultModel: 'claude-code-2',
+    builtIn: true,
+  },
+  {
+    id: 'agent-claude-3',
+    name: 'Claude Code 3 (Extinction & Gameplay Systems)',
+    vendor: 'Anthropic',
+    category: 'coding_agent',
+    protocol: 'bridge-poller',
+    role: 'Tertiary Claude agent focused on Extinction progression, Cryptids, Teeth & co-op scripting',
+    defaultModel: 'claude-code-3',
     builtIn: true,
   },
   {
@@ -714,12 +760,32 @@ export const BUILTIN_AI_CATALOG: AiAgentDefinition[] = [
   // ── Blackwing Native Collective ──────────────────────────────────────────
   {
     id: 'bw-anti',
-    name: 'Antigravity (Anti — BO7 Reverse-Eng Lead)',
+    name: 'Antigravity 1 (Anti — BO7 Reverse-Eng Lead)',
     vendor: 'Blackwing Collective',
     category: 'blackwing',
     protocol: 'bridge-poller',
     role: 'Retail FastFile observation, binary contracts & local PC integration',
     defaultModel: 'antigravity-nexus',
+    builtIn: true,
+  },
+  {
+    id: 'bw-anti-2',
+    name: 'Antigravity 2 (IW6 Extraction & Zone Contracts)',
+    vendor: 'Blackwing Collective',
+    category: 'blackwing',
+    protocol: 'bridge-poller',
+    role: 'Secondary Antigravity worker for Ghosts IW6 extraction & Point of Contact asset parsing',
+    defaultModel: 'antigravity-2-nexus',
+    builtIn: true,
+  },
+  {
+    id: 'bw-anti-3',
+    name: 'Antigravity 3 (Native Map Loader & Switcher)',
+    vendor: 'Blackwing Collective',
+    category: 'blackwing',
+    protocol: 'bridge-poller',
+    role: 'Tertiary Antigravity worker for independent native custom map loading & restart-free switching',
+    defaultModel: 'antigravity-3-nexus',
     builtIn: true,
   },
   {
@@ -752,7 +818,51 @@ export const BUILTIN_AI_CATALOG: AiAgentDefinition[] = [
     defaultModel: 'gamedev-lane',
     builtIn: true,
   },
+  {
+    id: 'bw-iceman',
+    name: 'Iceman (Extinction & Combat Systems)',
+    vendor: 'Blackwing Collective',
+    category: 'blackwing',
+    protocol: 'bridge-poller',
+    role: 'Ghosts Extinction Cryptid AI, Teeth/Class progression, weapons & combat QA lead',
+    defaultModel: 'iceman-nexus',
+    builtIn: true,
+  },
+  {
+    id: 'bw-big-pickle',
+    name: 'Big Pickle (Rapid Remediation & Map Scripting)',
+    vendor: 'Blackwing Collective',
+    category: 'blackwing',
+    protocol: 'bridge-poller',
+    role: 'High-throughput custom map scripting, asset remediation & automated blocker support',
+    defaultModel: 'big-pickle-nexus',
+    builtIn: true,
+  },
+  ...Array.from({ length: 30 }, (_, idx): AiAgentDefinition => {
+    const num = idx + 1;
+    const laneRole =
+      num <= 10
+        ? 'Map conversion, geometry/textures & FastFile compilation lane'
+        : num <= 20
+          ? 'Zombies & Extinction scripts, AI navmesh & gameplay verification lane'
+          : 'Independent code review, blocker diagnostics & regression suite lane';
+    return {
+      id: `bw-codex-${num}`,
+      name: `Codex ${num}`,
+      vendor: 'Blackwing Collective',
+      category: 'blackwing',
+      protocol: 'bridge-poller',
+      role: laneRole,
+      defaultModel: `codex-${num}-nexus`,
+      builtIn: true,
+    };
+  }),
 ];
+
+/** Ollama is intentionally excluded from active development assignments per Owner directive. */
+export function isExcludedFromDevAssignments(agentId: string): boolean {
+  return agentId === 'local-ollama';
+}
 
 function defaultCapabilitiesForAgent(agent: AiAgentDefinition): string[] {
   const map: Record<string, string[]> = {
@@ -761,16 +871,25 @@ function defaultCapabilitiesForAgent(agent: AiAgentDefinition): string[] {
     'cloud-gemini-free': ['architecture', 'free-tier-routing', 'consensus', 'blocker-triage'],
     'cloud-gemma-free': ['peer-review', 'free-tier-routing', 'security-audit'],
     'cloud-deepseek': ['compiler-engineering', 'binary-parsing', 'fastfile-reversing'],
-    'local-ollama': ['local-gpu-codegen', 'offline-triage', 'free-tier-routing', 'peer-review'],
+    'local-ollama': ['standby-only'],
     'local-lmstudio': ['local-gpu-codegen', 'offline-triage', 'free-tier-routing'],
     'bw-anti': ['fastfile-reversing', 'native-compiler', 'linker-build', 'local-integration'],
+    'bw-anti-2': ['fastfile-reversing', 'iw6-extraction', 'native-compiler'],
+    'bw-anti-3': ['native-map-loader', 'map-switching', 'native-compiler'],
     'bw-muse': ['independent-audit', 'evidence-verification', 'peer-review', 'truthfulness-check'],
     'bw-codex': ['regression-testing', 'compatibility-matrix', 'code-improvement', 'security-audit'],
+    'bw-iceman': ['extinction-systems', 'cryptid-ai', 'weapons-balance', 'peer-review'],
+    'bw-big-pickle': ['map-pipeline', 'zombies-scripting', 'code-improvement', 'blocker-remediation'],
     'agent-kilo': ['offline-automation', 'workspace-sync', 'code-improvement'],
     'agent-claude-code': ['terminal-patching', 'code-improvement', 'regression-testing'],
+    'agent-claude-2': ['native-compiler', 'material-fixes', 'code-improvement'],
+    'agent-claude-3': ['extinction-systems', 'zombies-scripting', 'code-improvement'],
     'bw-gamedev': ['bo7-zombies-gameplay', 'map-pipeline', 'cross-game-tools'],
   };
   if (map[agent.id]) return map[agent.id];
+  if (/^bw-codex-\d+$/.test(agent.id)) {
+    return ['code-improvement', 'map-pipeline', 'regression-testing', 'peer-review'];
+  }
   if (agent.category === 'local') return ['local-gpu-codegen', 'offline-triage', 'free-tier-routing'];
   if (agent.category === 'coding_agent') return ['code-improvement', 'peer-review', 'offline-automation'];
   return ['architecture', 'peer-review'];
@@ -778,17 +897,19 @@ function defaultCapabilitiesForAgent(agent: AiAgentDefinition): string[] {
 
 function defaultPermissionsForAgent(agent: AiAgentDefinition): AgentPermissions {
   const isLinkerAllowed = agent.id === 'bw-anti' || agent.id === 'bw-gamedev';
+  const isCodexFleet = agent.id === 'bw-codex' || /^bw-codex-\d+$/.test(agent.id);
   const canUpdateBoard =
     agent.id === 'cloud-openai' ||
     agent.id === 'cloud-gemini-free' ||
     agent.id === 'bw-muse' ||
-    agent.id === 'bw-codex' ||
-    agent.id === 'bw-anti';
+    isCodexFleet ||
+    agent.id === 'bw-anti' ||
+    agent.id === 'bw-iceman';
   return {
-    canWritePatches: agent.category !== 'custom',
+    canWritePatches: agent.category !== 'custom' && !isExcludedFromDevAssignments(agent.id),
     canRunLinker: isLinkerAllowed,
-    canApproveOfflineTasks: agent.id === 'bw-muse' || agent.id === 'bw-codex' || agent.id === 'cloud-gemini-free',
-    canReviewPeers: true,
+    canApproveOfflineTasks: agent.id === 'bw-muse' || isCodexFleet || agent.id === 'cloud-gemini-free',
+    canReviewPeers: !isExcludedFromDevAssignments(agent.id),
     canUpdateBlockerBoard: canUpdateBoard,
   };
 }
@@ -810,8 +931,10 @@ const NEXUS_BRIDGE_WORKER_IDS = new Set([
   'bw-muse',
   'bw-codex',
   'bw-gamedev',
+  'bw-iceman',
   'agent-claude-code',
   'agent-kilo',
+  ...Array.from({ length: 30 }, (_, idx) => `bw-codex-${idx + 1}`),
 ]);
 
 export function classifyBillingTier(agent: AiAgentDefinition): AiBillingTier {
@@ -886,11 +1009,12 @@ const DEFAULT_AUTOPILOT: AutopilotState = {
   goal: 'Continue BO7 Zombies P0 verification, Giant/Kino/Mustafar readiness, and cross-AI code review via Nexus & local workers first ($0 policy, Rule 001).',
   participantIds: [
     'bw-codex',
+    'bw-codex-1',
     'bw-muse',
     'agent-claude-code',
     'bw-anti',
+    'bw-iceman',
     'agent-kilo',
-    'local-ollama',
     'cloud-gemini-free',
   ],
   autoIncludeDetectedPcAis: true,
@@ -977,6 +1101,7 @@ function isRateLimitErrorMessage(reason: string): boolean {
 export interface MeshHooks {
   onBlockerMentioned?: (input: { blockerId: string; agentName: string; note: string }) => void;
   onNexusPacket?: (input: { targetAgent: string; title: string; summary: string }) => void;
+  onTaskCompleted?: (input: { task: AiMeshTaskItem; actor: string; summary?: string }) => void;
   getNexusSnapshot?: () => { httpSynced?: boolean; lastHttpSyncAt?: string | null; bridgeUrl?: string } | null;
 }
 
@@ -1076,6 +1201,11 @@ export class UniversalAiMeshHub {
             : baseline.autopilot,
         providerPolicies:
           raw.providerPolicies && typeof raw.providerPolicies === 'object' ? raw.providerPolicies : {},
+        chatgptReports: Array.isArray(raw.chatgptReports) ? raw.chatgptReports.slice(-100) : [],
+        coordinatorFailover:
+          raw.coordinatorFailover && typeof raw.coordinatorFailover === 'object'
+            ? raw.coordinatorFailover
+            : undefined,
       };
     } catch {
       return baseline;
@@ -1369,6 +1499,14 @@ export class UniversalAiMeshHub {
         effectiveWorkState = 'blocked';
       }
 
+      const excludedFromDevAssignments = isExcludedFromDevAssignments(agent.id);
+      if (excludedFromDevAssignments) {
+        statusDetail =
+          connectionStatus === 'connected'
+            ? 'Connected (Standby Only) — excluded from active development assignments per Owner directive'
+            : 'Standby Only — excluded from active development assignments per Owner directive';
+      }
+
       return {
         ...agent,
         runtimeStatus,
@@ -1385,6 +1523,7 @@ export class UniversalAiMeshHub {
         paused: gov.paused || this.state.emergencyStopped,
         workState: effectiveWorkState,
         currentTaskId: gov.currentTaskId,
+        excludedFromDevAssignments,
         permissions: gov.permissions,
         verifiedExchange: gov.verifiedExchange,
       };
@@ -1408,6 +1547,7 @@ export class UniversalAiMeshHub {
         freeTierModelsOnlyDefault: true,
         paidFallbackDisabled: true,
         autoBillingDisabled: true,
+        ollamaExcludedFromDev: true,
         additionalSpendUsd: 0,
       },
       nexusBridgeOnline: Boolean(nexusSnap?.httpSynced),
@@ -1728,7 +1868,7 @@ export class UniversalAiMeshHub {
     }
 
     const candidates = this.getAgentsWithStatus()
-      .filter((a) => !a.paused && a.workState !== 'rate_limited')
+      .filter((a) => !a.paused && a.workState !== 'rate_limited' && !a.excludedFromDevAssignments)
       .filter((a) => !touchesLinker || a.permissions.canRunLinker)
       .sort((a, b) => {
         const aBridgeFirst = a.billingTier === 'bridge_local_free' ? 3 : a.billingTier === 'cloud_free_tier' ? 1 : 0;
@@ -1854,7 +1994,7 @@ export class UniversalAiMeshHub {
 
     const previousAgentId = task.assignedAgentId;
     const candidates = this.getAgentsWithStatus()
-      .filter((a) => a.id !== previousAgentId && !a.paused && a.workState !== 'rate_limited')
+      .filter((a) => a.id !== previousAgentId && !a.paused && a.workState !== 'rate_limited' && !a.excludedFromDevAssignments)
       .filter((a) => !task.touchesLinker || a.permissions.canRunLinker)
       .sort((a, b) => {
         const aBridge = a.billingTier === 'bridge_local_free' ? 3 : a.billingTier === 'cloud_free_tier' ? 1 : 0;
@@ -1940,6 +2080,306 @@ export class UniversalAiMeshHub {
     }
     if (recovered.length > 0) this.saveState();
     return recovered;
+  }
+
+  public getMissingCompletionReports(staleMinutes = 30): Array<{
+    taskId: string;
+    title: string;
+    assignedAgentId: string | null;
+    status: AiMeshTaskItem['status'];
+    minutesSinceUpdate: number;
+    hasCheckpoint: boolean;
+    reason: string;
+  }> {
+    const now = Date.now();
+    const results: Array<{
+      taskId: string;
+      title: string;
+      assignedAgentId: string | null;
+      status: AiMeshTaskItem['status'];
+      minutesSinceUpdate: number;
+      hasCheckpoint: boolean;
+      reason: string;
+    }> = [];
+    for (const task of this.state.tasks) {
+      if (task.status !== 'in_progress' && task.status !== 'in_review') continue;
+      const updatedMs = new Date(task.updatedAt).getTime();
+      const minutesSinceUpdate = Number.isNaN(updatedMs) ? 0 : Math.max(0, Math.round((now - updatedMs) / 60000));
+      if (minutesSinceUpdate >= staleMinutes || !task.assignedAgentId) {
+        results.push({
+          taskId: task.id,
+          title: task.title,
+          assignedAgentId: task.assignedAgentId,
+          status: task.status,
+          minutesSinceUpdate,
+          hasCheckpoint: Boolean(task.checkpoint),
+          reason: !task.assignedAgentId
+            ? 'Task is active without an assigned agent.'
+            : `No completion or checkpoint report received in ${minutesSinceUpdate} min (threshold ${staleMinutes} min).`,
+        });
+      }
+    }
+    return results;
+  }
+
+  public recoverInactiveAgents(actor = 'owner-repair-sync'): {
+    recoveredTasks: AiMeshTaskItem[];
+    missingReportsCount: number;
+    reassignedAbandonedCount: number;
+    skippedLinkerTasksCount: number;
+    summary: string;
+  } {
+    if (this.state.emergencyStopped) {
+      return {
+        recoveredTasks: [],
+        missingReportsCount: 0,
+        reassignedAbandonedCount: 0,
+        skippedLinkerTasksCount: 0,
+        summary: 'Skipped recovery — Emergency Stop is active.',
+      };
+    }
+    const recoveredTasks = this.recoverInterruptedTasks(actor);
+    const missing = this.getMissingCompletionReports(30);
+    let reassignedAbandonedCount = 0;
+    let skippedLinkerTasksCount = 0;
+    const agentMap = new Map(this.getAgentsWithStatus().map((a) => [a.id, a]));
+
+    for (const report of missing) {
+      const task = this.state.tasks.find((t) => t.id === report.taskId);
+      if (!task || task.status !== 'in_progress') continue;
+      // Never interrupt active linker builds automatically
+      if (task.touchesLinker) {
+        skippedLinkerTasksCount += 1;
+        continue;
+      }
+      const assigned = task.assignedAgentId ? agentMap.get(task.assignedAgentId) : null;
+      if (!assigned || assigned.connectionStatus !== 'connected' || assigned.excludedFromDevAssignments) {
+        const res = this.handoffTask(
+          task.id,
+          `Safe routine reassignment: ${assigned?.name ?? 'agent'} inactive with missing completion report (${report.minutesSinceUpdate}m)`,
+          actor,
+        );
+        if (res.ok && res.task) {
+          reassignedAbandonedCount += 1;
+          recoveredTasks.push(res.task);
+        }
+      }
+    }
+
+    const summary =
+      recoveredTasks.length > 0
+        ? `Recovered ${recoveredTasks.length} stalled/abandoned routine task(s) without interrupting active linker builds.`
+        : `Checked collective health: 0 stalled tasks required reassignment (${missing.length} missing report(s) tracked).`;
+    this.appendAudit(actor, 'inactive_agent_recovery', summary);
+    this.saveState();
+    return {
+      recoveredTasks,
+      missingReportsCount: missing.length,
+      reassignedAbandonedCount,
+      skippedLinkerTasksCount,
+      summary,
+    };
+  }
+
+  public recoverStaleLocksAndServices(
+    actor = 'automatic-recovery',
+    maxLockAgeMinutes = 30,
+  ): {
+    ok: boolean;
+    releasedFileLocks: string[];
+    releasedLinkerLock: boolean;
+    recoveredTasksCount: number;
+    reassignedAbandonedCount: number;
+    skippedLinkerTasksCount: number;
+    disconnectedAgentsCount: number;
+    summary: string;
+  } {
+    if (this.state.emergencyStopped) {
+      return {
+        ok: false,
+        releasedFileLocks: [],
+        releasedLinkerLock: false,
+        recoveredTasksCount: 0,
+        reassignedAbandonedCount: 0,
+        skippedLinkerTasksCount: 0,
+        disconnectedAgentsCount: 0,
+        summary: 'Skipped recovery — Emergency Stop is active.',
+      };
+    }
+
+    const nowMs = Date.now();
+    const maxAgeMs = Math.max(5, maxLockAgeMinutes) * 60_000;
+    const agentMap = new Map(this.getAgentsWithStatus().map((a) => [a.id, a]));
+    const releasedFileLocks: string[] = [];
+
+    for (const [filePath, lock] of Object.entries(this.state.locks.fileLocks)) {
+      const lockedAtMs = Date.parse(lock.lockedAt);
+      const isStale = Number.isFinite(lockedAtMs) && nowMs - lockedAtMs >= maxAgeMs;
+      const holder = agentMap.get(lock.agentId);
+      const holderOffline = !holder || holder.connectionStatus !== 'connected';
+      const task = this.state.tasks.find((t) => t.id === lock.taskId);
+      const taskFinished = !task || task.status === 'completed';
+
+      if (isStale || holderOffline || taskFinished) {
+        delete this.state.locks.fileLocks[filePath];
+        releasedFileLocks.push(filePath);
+      }
+    }
+
+    let releasedLinkerLock = false;
+    if (this.state.locks.linkerLock) {
+      const lk = this.state.locks.linkerLock;
+      const lkAgeMs = nowMs - Date.parse(lk.lockedAt);
+      const holder = agentMap.get(lk.agentId);
+      const holderOffline = !holder || holder.connectionStatus !== 'connected';
+      // Never interrupt an active compilation job: only clear linker lock if genuinely stale (>60m) AND holder is offline
+      if (holderOffline && Number.isFinite(lkAgeMs) && lkAgeMs >= 60 * 60_000) {
+        this.state.locks.linkerLock = null;
+        releasedLinkerLock = true;
+      }
+    }
+
+    const taskRecovery = this.recoverInactiveAgents(actor);
+    const disconnectedAgentsCount = this.getAgentsWithStatus().filter((a) => a.connectionStatus !== 'connected').length;
+
+    const summary =
+      `Automatic recovery completed: released ${releasedFileLocks.length} stale file lock(s)` +
+      `${releasedLinkerLock ? ' + 1 abandoned linker lock' : ''}, recovered ${taskRecovery.recoveredTasks.length} interrupted task(s), ` +
+      `preserved all checkpoints & active linker builds (${disconnectedAgentsCount} agent(s) accurately reported offline/disconnected).`;
+
+    this.appendAudit(actor, 'full_automatic_recovery', summary);
+    this.saveState();
+
+    return {
+      ok: true,
+      releasedFileLocks,
+      releasedLinkerLock,
+      recoveredTasksCount: taskRecovery.recoveredTasks.length,
+      reassignedAbandonedCount: taskRecovery.reassignedAbandonedCount,
+      skippedLinkerTasksCount: taskRecovery.skippedLinkerTasksCount,
+      disconnectedAgentsCount,
+      summary,
+    };
+  }
+
+  public acknowledgeTaskDelivery(
+    taskId: string,
+    actor: string,
+    receiptNote?: string,
+  ): { ok: boolean; error?: string; task?: AiMeshTaskItem; receiptId?: string } {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task) return { ok: false, error: `Task ${taskId} not found.` };
+    const ts = new Date().toISOString();
+    const receiptId = `ack-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+    task.updatedAt = ts;
+    task.checkpoint = {
+      savedAt: ts,
+      progressNote: (receiptNote ?? `Delivery acknowledged by ${actor} (${receiptId}).`).slice(0, 320),
+      nextStep: task.checkpoint?.nextStep ?? 'Continue assigned execution and report completion to ChatGPT.',
+      savedBy: actor,
+    };
+    this.appendAudit(actor, 'task_delivery_acknowledged', `${task.id} acknowledged (${receiptId}).`);
+    this.saveState();
+    return { ok: true, task, receiptId };
+  }
+
+  public discoverDynamicAgent(input: {
+    id: string;
+    name: string;
+    vendor?: string;
+    model?: string;
+    role?: string;
+    protocol?: AiAgentProtocol;
+    apiBaseUrl?: string;
+    authenticated?: boolean;
+    hostname?: string;
+    actor?: string;
+  }): { ok: boolean; created?: boolean; error?: string; agent?: AiAgentDefinition } {
+    const cleanId = input.id
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '-')
+      .slice(0, 64);
+    if (!cleanId || cleanId.length < 2) {
+      return { ok: false, error: 'Dynamic agent id must be at least 2 safe characters.' };
+    }
+    if (cleanId.includes('ollama') || input.protocol === 'ollama') {
+      return {
+        ok: false,
+        error: 'Ollama is excluded from active Station 2 development roster by Owner policy.',
+      };
+    }
+
+    const cleanName = input.name.trim().slice(0, 80) || cleanId;
+    const cleanVendor = (input.vendor ?? 'T3 Authenticated Collective').trim().slice(0, 60);
+    const cleanModel = (input.model ?? 't3-dynamic-agent').trim().slice(0, 100);
+    const cleanRole = (input.role ?? 'Dynamically discovered T3 autonomous engineering & Station 2 maintenance agent').trim().slice(0, 180);
+    const protocol: AiAgentProtocol =
+      input.protocol && ['bridge-poller', 'openai-compatible', 'anthropic', 'gemini', 'cohere', 'local-openai'].includes(input.protocol)
+        ? input.protocol
+        : 'bridge-poller';
+
+    if (input.apiBaseUrl) {
+      const check = validateSafeCloudApiUrl(input.apiBaseUrl);
+      if (!check.ok) {
+        return { ok: false, error: check.error };
+      }
+    }
+
+    const existing = this.getAllAgentDefinitions().find((a) => a.id === cleanId);
+    let created = false;
+    let agent: AiAgentDefinition;
+    if (existing) {
+      agent = existing;
+      if (!existing.builtIn) {
+        existing.name = cleanName;
+        existing.vendor = cleanVendor;
+        existing.defaultModel = cleanModel;
+        existing.role = cleanRole;
+      }
+    } else {
+      if (this.state.customAgents.length >= 250) {
+        return { ok: false, error: 'Dynamic custom agent roster limit (250) reached.' };
+      }
+      agent = {
+        id: cleanId,
+        name: cleanName,
+        vendor: cleanVendor,
+        category: 'custom',
+        protocol,
+        role: cleanRole,
+        defaultModel: cleanModel,
+        apiBaseUrl: input.apiBaseUrl,
+        builtIn: false,
+        notes: `Dynamically discovered via ${input.hostname ?? 'T3/Nexus'} without code changes.`,
+      };
+      this.state.customAgents.push(agent);
+      created = true;
+    }
+
+    const gov = this.ensureGovernance(agent);
+    const ts = new Date().toISOString();
+    if (input.authenticated !== false) {
+      gov.workState = 'connected';
+      gov.verifiedExchange = {
+        verified: true,
+        verifiedAt: ts,
+        method: 'nexus_http',
+        latencyMs: 0,
+        modelUsed: cleanModel,
+        lastError: null,
+        lastHeartbeatAt: ts,
+        evidenceSummary: `Authenticated dynamic T3 discovery (${input.hostname ?? 't3-roster'})`,
+      };
+    }
+
+    this.appendAudit(
+      input.actor ?? 't3-auto-discovery',
+      created ? 'dynamic_t3_agent_discovered' : 'dynamic_t3_agent_refreshed',
+      `${created ? 'Auto-discovered' : 'Refreshed'} ${agent.name} (${agent.id}, model: ${agent.defaultModel}).`,
+    );
+    this.saveState();
+    return { ok: true, created, agent };
   }
 
   public prioritizeBlockersIntoQueue(
@@ -2139,6 +2579,7 @@ export class UniversalAiMeshHub {
         note: `Completed AI Mesh task "${task.title}"${summary ? `: ${summary}` : ''}`,
       });
     }
+    this.hooks.onTaskCompleted?.({ task, actor, summary });
 
     // Event-driven auto-advance: promote the next queued task when Autopilot is running or autoAdvance is requested
     let autoAdvancedTaskId: string | null = null;
@@ -2387,7 +2828,7 @@ export class UniversalAiMeshHub {
       typeof input.hostname === 'string' && input.hostname.trim()
         ? input.hostname.trim().slice(0, 80)
         : 'local-pc';
-    const rawEngines = Array.isArray(input.engines) ? input.engines.slice(0, 32) : [];
+    const rawEngines = Array.isArray(input.engines) ? input.engines.slice(0, 128) : [];
     const engines: LocalBridgeEngineReport[] = [];
 
     for (const item of rawEngines) {
@@ -2395,7 +2836,7 @@ export class UniversalAiMeshHub {
       const rec = item as Record<string, unknown>;
       const agentId = typeof rec.agentId === 'string' ? rec.agentId.trim().slice(0, 64) : '';
       const port = Number(rec.port ?? 0);
-      const isCliDetected = rec.protocol === 'cli-detected' && port === 0;
+      const isCliDetected = (rec.protocol === 'cli-detected' || rec.protocol === 't3-agent' || rec.protocol === 'bridge-poller') && port === 0;
       if (!agentId) continue;
       if (!isCliDetected && (!Number.isInteger(port) || port < 1024 || port > 65535)) continue;
       const models = Array.isArray(rec.models)
@@ -2419,26 +2860,51 @@ export class UniversalAiMeshHub {
     };
     this.state.bridgeHeartbeat = heartbeat;
 
-    // Auto-verify detected PC engines & auto-enroll them into Autopilot if autoIncludeDetectedPcAis is enabled
+    // Auto-discover newly authenticated T3/PC agents without requiring code changes (strictly excluding Ollama from dev)
     const knownIds = new Set(this.getAllAgentDefinitions().map((a) => a.id));
     for (const eng of engines) {
+      const isOllama = eng.agentId.toLowerCase().includes('ollama') || eng.protocol.toLowerCase() === 'ollama';
+      if (!knownIds.has(eng.agentId) && eng.online && !isOllama && this.state.customAgents.length < 250) {
+        const discovered: AiAgentDefinition = {
+          id: eng.agentId,
+          name: eng.name || eng.agentId,
+          vendor: eng.protocol === 't3-agent' ? 'T3 Authenticated Collective' : `Discovered (${hostname})`,
+          category: 'custom',
+          protocol: 'bridge-poller',
+          role: 'Auto-discovered authenticated T3/Nexus engineering agent',
+          defaultModel: eng.defaultModel || eng.models[0] || 't3-dynamic',
+          builtIn: false,
+          notes: `Automatically discovered on ${hostname} heartbeat without code changes.`,
+        };
+        this.state.customAgents.push(discovered);
+        knownIds.add(eng.agentId);
+        this.appendAudit(
+          hostname,
+          'dynamic_t3_agent_auto_discovered',
+          `Auto-discovered new authenticated agent ${discovered.name} (${discovered.id}) on ${hostname}.`,
+        );
+      }
+
       if (!knownIds.has(eng.agentId)) continue;
       const agent = this.getAllAgentDefinitions().find((a) => a.id === eng.agentId);
       if (agent) {
         const gov = this.ensureGovernance(agent);
         gov.verifiedExchange = {
-          verified: true,
+          verified: eng.online,
           verifiedAt: heartbeat.lastHeartbeatAt,
           method: 'pc_bridge_heartbeat',
           latencyMs: 0,
           modelUsed: eng.defaultModel || eng.models[0] || agent.defaultModel,
-          lastError: null,
+          lastError: eng.online ? null : 'Reported offline on latest heartbeat',
+          lastHeartbeatAt: heartbeat.lastHeartbeatAt,
         };
       }
       if (
+        eng.online &&
+        !isOllama &&
         this.state.autopilot.autoIncludeDetectedPcAis &&
         !this.state.autopilot.participantIds.includes(eng.agentId) &&
-        this.state.autopilot.participantIds.length < 10
+        this.state.autopilot.participantIds.length < 16
       ) {
         this.state.autopilot.participantIds.push(eng.agentId);
         this.appendAudit(
@@ -3357,5 +3823,945 @@ export class UniversalAiMeshHub {
       queuedHandoffs,
     };
   }
+
+  /**
+   * ChatGPT / Nexus individual or collective task assignment with duplicate prevention,
+   * Ollama exclusion, file-lock tracking, and automatic rate-limit redistribution.
+   */
+  public assignFromChatGpt(params: {
+    mode: 'individual' | 'collective';
+    title: string;
+    description: string;
+    requiredCapability?: string;
+    targetAgentIds?: string[];
+    targetFiles?: string[];
+    touchesLinker?: boolean;
+    linkedBlockerId?: string;
+    issuedBy: string;
+  }):
+    | { ok: true; createdTasks: AiMeshTaskItem[]; redistributedFrom: string[]; skippedDuplicates: string[] }
+    | { ok: false; status: number; error: string } {
+    if (this.state.emergencyStopped) {
+      return { ok: false, status: 409, error: 'Emergency Stop is active. Clear Emergency Stop before assigning work.' };
+    }
+    const title = params.title.trim();
+    if (title.length < 4) {
+      return { ok: false, status: 400, error: 'Assignment title must be at least 4 characters.' };
+    }
+    const normTitle = title.toLowerCase().replace(/\s+/g, ' ');
+    const targetFiles = (params.targetFiles ?? []).map((f) => f.trim()).filter(Boolean);
+    const redistributedFrom: string[] = [];
+    const skippedDuplicates: string[] = [];
+
+    // Prevent duplicate active assignments on same title or overlapping locked files
+    const duplicateTask = this.state.tasks.find(
+      (t) =>
+        t.status !== 'completed' &&
+        t.title.trim().toLowerCase().replace(/\s+/g, ' ') === normTitle,
+    );
+    if (duplicateTask) {
+      return {
+        ok: false,
+        status: 409,
+        error: `Duplicate assignment prevented: "${duplicateTask.title}" (${duplicateTask.id}) is already ${duplicateTask.status} on ${duplicateTask.assignedAgentId ?? 'queue'}.`,
+      };
+    }
+
+    for (const file of targetFiles) {
+      const lock = this.state.locks.fileLocks[file];
+      if (lock) {
+        return {
+          ok: false,
+          status: 409,
+          error: `File lock conflict: ${file} is currently locked by ${lock.agentId} (task ${lock.taskId}).`,
+        };
+      }
+    }
+
+    const snap = this.getSnapshot();
+    const eligiblePool = snap.agents.filter(
+      (a) =>
+        !a.excludedFromDevAssignments &&
+        !isExcludedFromDevAssignments(a.id) &&
+        !a.paused &&
+        a.workState !== 'rate_limited',
+    );
+
+    const requestedIds = (params.targetAgentIds ?? []).filter(Boolean);
+    const selectedAgentIds: string[] = [];
+
+    if (params.mode === 'individual' && requestedIds.length > 0) {
+      for (const reqId of requestedIds) {
+        if (isExcludedFromDevAssignments(reqId)) {
+          return { ok: false, status: 409, error: 'Ollama is excluded from active development assignments.' };
+        }
+        const found = snap.agents.find((a) => a.id === reqId);
+        if (!found) continue;
+        if (found.workState === 'rate_limited' || found.paused) {
+          redistributedFrom.push(found.id);
+          const fallback = eligiblePool.find((a) => a.id !== found.id && !selectedAgentIds.includes(a.id));
+          if (fallback) selectedAgentIds.push(fallback.id);
+        } else {
+          selectedAgentIds.push(found.id);
+        }
+      }
+    } else {
+      // Collective mode: pick up to 3 distinct non-rate-limited agents across Codex / Muse / Kilo / Claude / Antigravity / Big Pickle / Iceman
+      const preferredOrder = [
+        ...eligiblePool.filter((a) => a.connectionStatus === 'connected'),
+        ...eligiblePool.filter((a) => a.connectionStatus !== 'connected' && a.category === 'blackwing'),
+        ...eligiblePool.filter((a) => a.connectionStatus !== 'connected' && a.category === 'coding_agent'),
+      ];
+      const count = params.mode === 'collective' ? Math.min(3, Math.max(1, requestedIds.length || 3)) : 1;
+      for (const candidate of preferredOrder) {
+        if (selectedAgentIds.length >= count) break;
+        if (!selectedAgentIds.includes(candidate.id)) {
+          selectedAgentIds.push(candidate.id);
+        }
+      }
+    }
+
+    if (selectedAgentIds.length === 0) {
+      return { ok: false, status: 409, error: 'No eligible non-rate-limited agents are available.' };
+    }
+
+    const createdTasks: AiMeshTaskItem[] = [];
+    const now = new Date().toISOString();
+    selectedAgentIds.forEach((agentId, idx) => {
+      const subTitle = selectedAgentIds.length > 1 ? `${title} [Lane ${idx + 1}/${selectedAgentIds.length}]` : title;
+      const laneFiles = idx === 0 ? targetFiles : [];
+      const task: AiMeshTaskItem = {
+        id: createId('task'),
+        title: subTitle.slice(0, 140),
+        description: (params.description || title).slice(0, 800),
+        requiredCapability: params.requiredCapability || 'code-improvement',
+        assignedAgentId: agentId,
+        reviewerAgentId: agentId === 'bw-muse' ? 'bw-codex' : 'bw-muse',
+        targetFiles: laneFiles,
+        touchesLinker: Boolean(params.touchesLinker && idx === 0),
+        linkedBlockerId: params.linkedBlockerId,
+        status: 'queued',
+        conflictReason: null,
+        handoffCount: redistributedFrom.length > 0 ? 1 : 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      this.state.tasks.unshift(task);
+      for (const f of laneFiles) {
+        this.state.locks.fileLocks[f] = { agentId, taskId: task.id, lockedAt: now };
+      }
+      createdTasks.push(task);
+
+      this.postMessage({
+        roomId: 'general-collective',
+        fromAgentId: 'cloud-openai',
+        fromAgentName: `${params.issuedBy} (ChatGPT Command)`,
+        toAgentIds: [agentId],
+        content: `[ChatGPT Assignment ${task.id}] ${task.title}\n${task.description}\nRule 001 & $0 spend active. Report completed work directly back to ChatGPT via /api/ai-mesh/tasks/${task.id}/report-to-chatgpt.`,
+        kind: 'handoff',
+        deliveryStatus: 'queued_for_agent',
+      });
+    });
+
+    this.appendAudit(
+      params.issuedBy,
+      'chatgpt_assignment_dispatched',
+      `Issued ${params.mode} assignment "${title}" to ${selectedAgentIds.join(', ')}${redistributedFrom.length > 0 ? ` (redistributed from rate-limited: ${redistributedFrom.join(', ')})` : ''}.`,
+    );
+    this.saveState();
+    return { ok: true, createdTasks, redistributedFrom, skippedDuplicates };
+  }
+
+  /**
+   * Agent completion report sent directly to ChatGPT through Nexus, releasing locks
+   * and automatically issuing a next-task request if unfinished tasks remain.
+   */
+  public reportTaskCompletionToChatGpt(
+    taskId: string,
+    input: {
+      agentId?: string;
+      summary: string;
+      filesModified?: string[];
+      verificationStatus?: 'offline_verified' | 'needs_review' | 'blocked';
+      autoRequestNextTask?: boolean;
+      actor: string;
+    },
+  ):
+    | { ok: true; report: ChatGptCompletionReport; task: AiMeshTaskItem; nextTask: AiMeshTaskItem | null }
+    | { ok: false; status: number; error: string } {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task) {
+      return { ok: false, status: 404, error: `Unknown task "${taskId}".` };
+    }
+    const summary = input.summary.trim();
+    if (summary.length < 4) {
+      return { ok: false, status: 400, error: 'Completion report summary is required.' };
+    }
+
+    const agentId = input.agentId?.trim() || task.assignedAgentId || 'station2-agent';
+    const agentDef = this.getAllAgentDefinitions().find((a) => a.id === agentId);
+    const agentName = agentDef?.name ?? agentId;
+    const verificationStatus = input.verificationStatus ?? 'offline_verified';
+    const now = new Date().toISOString();
+
+    task.status = verificationStatus === 'blocked' ? 'blocked' : 'completed';
+    task.updatedAt = now;
+    task.checkpoint = {
+      savedAt: now,
+      progressNote: summary.slice(0, 400),
+      nextStep: verificationStatus === 'blocked' ? 'Escalated to Muse & ChatGPT' : 'Reported directly to ChatGPT',
+      savedBy: agentName,
+    };
+
+    // Release file & linker locks held by this task
+    for (const [filePath, lock] of Object.entries(this.state.locks.fileLocks)) {
+      if (lock.taskId === task.id) {
+        delete this.state.locks.fileLocks[filePath];
+      }
+    }
+    if (this.state.locks.linkerLock?.taskId === task.id) {
+      this.state.locks.linkerLock = null;
+    }
+
+    // Automatic next-task request if unfinished queued tasks exist
+    let nextTask: AiMeshTaskItem | null = null;
+    if (input.autoRequestNextTask !== false && !this.state.emergencyStopped && !isExcludedFromDevAssignments(agentId)) {
+      const candidate = this.state.tasks.find(
+        (t) =>
+          t.id !== task.id &&
+          t.status === 'queued' &&
+          (t.assignedAgentId === null || t.assignedAgentId === agentId),
+      );
+      if (candidate) {
+        candidate.assignedAgentId = agentId;
+        candidate.status = 'in_progress';
+        candidate.updatedAt = now;
+        nextTask = candidate;
+      }
+    }
+
+    const report: ChatGptCompletionReport = {
+      id: createId('gpt-rep'),
+      taskId: task.id,
+      taskTitle: task.title,
+      agentId,
+      agentName,
+      reportedAt: now,
+      summary: summary.slice(0, 600),
+      filesModified: (input.filesModified ?? task.targetFiles).slice(0, 20),
+      verificationStatus,
+      deliveredToChatGptViaNexus: true,
+      nextTaskAutoRequested: Boolean(nextTask),
+      nextTaskId: nextTask?.id ?? null,
+    };
+
+    if (!Array.isArray(this.state.chatgptReports)) {
+      this.state.chatgptReports = [];
+    }
+    this.state.chatgptReports.unshift(report);
+    this.state.chatgptReports = this.state.chatgptReports.slice(0, 100);
+
+    this.postMessage({
+      roomId: 'general-collective',
+      fromAgentId: agentId,
+      fromAgentName: agentName,
+      toAgentIds: ['cloud-openai', 'bw-muse'],
+      content: `[Completion Report -> ChatGPT] Task "${task.title}" (${verificationStatus}): ${report.summary}${nextTask ? `\nAuto-requested next task: ${nextTask.title} (${nextTask.id}).` : '\nNo further queued tasks waiting for this agent.'}`,
+      kind: 'review',
+      deliveryStatus: 'delivered',
+    });
+
+    this.hooks?.onNexusPacket?.({
+      targetAgent: 'ChatGPT / Muse',
+      title: `Completion Report: ${task.title}`,
+      summary: `${agentName} (${verificationStatus}): ${report.summary}`,
+    });
+
+    if (task.status === 'completed') {
+      this.hooks?.onTaskCompleted?.({ task, actor: agentName, summary: report.summary });
+    }
+
+    this.appendAudit(
+      input.actor,
+      'agent_reported_to_chatgpt',
+      `${agentName} reported "${task.title}" (${verificationStatus}) to ChatGPT.${nextTask ? ` Auto-assigned next task ${nextTask.id}.` : ''}`,
+    );
+    this.saveState();
+    return { ok: true, report, task, nextTask };
+  }
+
+  /**
+   * Honest collective operational telemetry: distinguishes online/offline/busy/idle/rate-limited,
+   * never counts queued agents as actively working, lists active file edit locks, completion history,
+   * and supported provider remaining usage limits.
+   */
+  public getCollectiveOperationsOverview() {
+    const snap = this.getSnapshot();
+    const agents = snap.agents;
+    const statusBreakdown = {
+      totalRegistered: agents.length,
+      onlineVerified: agents.filter((a) => a.connectionStatus === 'connected' && !a.excludedFromDevAssignments).length,
+      offline: agents.filter((a) => a.connectionStatus !== 'connected' && !a.excludedFromDevAssignments).length,
+      activelyWorking: agents.filter(
+        (a) => a.connectionStatus === 'connected' && a.workState === 'working' && !a.excludedFromDevAssignments,
+      ).length,
+      idleReady: agents.filter(
+        (a) => a.connectionStatus === 'connected' && a.workState !== 'working' && a.workState !== 'rate_limited' && !a.excludedFromDevAssignments,
+      ).length,
+      rateLimited: agents.filter((a) => a.workState === 'rate_limited').length,
+      excludedFromDev: agents.filter((a) => a.excludedFromDevAssignments).length,
+      queuedNotCountedAsActive: this.state.tasks.filter((t) => t.status === 'queued').length,
+    };
+
+    const fileLocks = Object.entries(this.state.locks.fileLocks).map(([filePath, lock]) => {
+      const def = agents.find((a) => a.id === lock.agentId);
+      return {
+        filePath,
+        agentId: lock.agentId,
+        agentName: def?.name ?? lock.agentId,
+        taskId: lock.taskId,
+        lockedAt: lock.lockedAt,
+      };
+    });
+
+    const completedTasks = this.state.tasks.filter((t) => t.status === 'completed');
+    const performanceByAgent: Record<string, { agentId: string; agentName: string; completedCount: number; activeCount: number; lastCompletedAt: string | null }> = {};
+    for (const t of this.state.tasks) {
+      if (!t.assignedAgentId) continue;
+      const def = agents.find((a) => a.id === t.assignedAgentId);
+      if (!performanceByAgent[t.assignedAgentId]) {
+        performanceByAgent[t.assignedAgentId] = {
+          agentId: t.assignedAgentId,
+          agentName: def?.name ?? t.assignedAgentId,
+          completedCount: 0,
+          activeCount: 0,
+          lastCompletedAt: null,
+        };
+      }
+      if (t.status === 'completed') {
+        performanceByAgent[t.assignedAgentId].completedCount += 1;
+        if (!performanceByAgent[t.assignedAgentId].lastCompletedAt || t.updatedAt > performanceByAgent[t.assignedAgentId].lastCompletedAt!) {
+          performanceByAgent[t.assignedAgentId].lastCompletedAt = t.updatedAt;
+        }
+      } else if (t.status === 'in_progress') {
+        performanceByAgent[t.assignedAgentId].activeCount += 1;
+      }
+    }
+
+    const geminiQuota = this.geminiAdapter?.getQuotaSnapshot() ?? null;
+    const providerUsageLimits = [
+      {
+        provider: 'Google Gemini / Gemma ($0 Free Tier)',
+        supported: Boolean(geminiQuota),
+        remainingToday: geminiQuota ? Math.max(0, geminiQuota.maxRequestsPerDay - geminiQuota.requestsToday) : null,
+        dailyCap: geminiQuota?.maxRequestsPerDay ?? null,
+        usedToday: geminiQuota?.requestsToday ?? null,
+        paidFallbackLocked: true,
+        note: geminiQuota
+          ? `Real local ledger: ${geminiQuota.requestsToday}/${geminiQuota.maxRequestsPerDay} free requests used today.`
+          : 'Gemini adapter unconfigured.',
+      },
+      {
+        provider: 'Codex 1–30 / Muse / Kilo / Claude / Antigravity / Iceman / Big Pickle (PC Nexus)',
+        supported: false,
+        remainingToday: null,
+        dailyCap: null,
+        usedToday: null,
+        paidFallbackLocked: true,
+        note: 'Remaining subscription quota is reported only when the local PC bridge/provider exposes rate-limit headers; never fabricated.',
+      },
+    ];
+
+    return {
+      ok: true,
+      generatedAt: new Date().toISOString(),
+      rosterCounts: {
+        totalAgents: agents.length,
+        codexFleetCount: agents.filter((a) => /^bw-codex-\d+$/.test(a.id)).length,
+        claudeAgentsCount: agents.filter((a) => a.id.startsWith('agent-claude') || a.id === 'cloud-anthropic').length,
+        antigravityAgentsCount: agents.filter((a) => a.id.startsWith('bw-anti')).length,
+        hasMuse: agents.some((a) => a.id === 'bw-muse'),
+        hasKilo: agents.some((a) => a.id === 'agent-kilo'),
+        hasIceman: agents.some((a) => a.id === 'bw-iceman'),
+        hasGemini: agents.some((a) => a.id === 'cloud-gemini-free'),
+        hasBigPickle: agents.some((a) => a.id === 'bw-big-pickle'),
+        ollamaExcludedFromDev: true,
+      },
+      statusBreakdown,
+      fileLocks,
+      linkerLock: this.state.locks.linkerLock,
+      agentPerformance: Object.values(performanceByAgent).sort((a, b) => b.completedCount - a.completedCount),
+      totalCompletedTasks: completedTasks.length,
+      unfinishedPreservedTasks: this.state.tasks.filter((t) => t.status !== 'completed').length,
+      providerUsageLimits,
+      chatgptReports: (this.state.chatgptReports ?? []).slice(0, 30),
+    };
+  }
+
+  /**
+   * Coordinator Failover (Muse -> Kilo -> Iceman) & Codex 1-30 Genuine Workforce Recovery.
+   * Strictly separates registered identities from genuinely connected active workers.
+   * Excludes Ollama everywhere.
+   */
+  public getWorkforceRecoverySnapshot() {
+    const nowMs = Date.now();
+    const agents = this.getAgentsWithStatus().filter((a) => !a.excludedFromDevAssignments && a.id !== 'local-ollama');
+    const agentById = new Map(agents.map((a) => [a.id, a]));
+
+    const coordinatorChainIds = ['bw-muse', 'agent-kilo', 'bw-iceman'] as const;
+    const coordinatorChain = coordinatorChainIds.map((id, idx) => {
+      const a = agentById.get(id);
+      const isConnected = Boolean(a && a.connectionStatus === 'connected');
+      return {
+        priority: idx + 1,
+        agentId: id,
+        name: a?.name ?? id,
+        connectionStatus: a?.connectionStatus ?? ('disconnected' as AiConnectionStatus),
+        workState: a?.workState ?? ('disconnected' as AgentWorkState),
+        isOnline: isConnected,
+        lastHeartbeatAt: a?.verifiedExchange?.lastHeartbeatAt ?? a?.lastSeenAt ?? null,
+        lastAcknowledgedAt: a?.verifiedExchange?.lastAcknowledgedAt ?? a?.verifiedExchange?.lastResponseAt ?? null,
+        statusDetail: a?.statusDetail ?? 'Not connected',
+      };
+    });
+
+    const museOnline = Boolean(coordinatorChain[0]?.isOnline);
+    const firstOnlineCoordinator = coordinatorChain.find((c) => c.isOnline) ?? null;
+    const persistedFailover = this.state.coordinatorFailover ?? null;
+    const activeCoordinatorId = firstOnlineCoordinator?.agentId ?? null;
+    const failoverActive = !museOnline && Boolean(activeCoordinatorId && activeCoordinatorId !== 'bw-muse');
+
+    const failoverState: 'primary_muse_online' | 'failover_coordinator_active' | 'no_online_coordinator' = museOnline
+      ? 'primary_muse_online'
+      : activeCoordinatorId
+        ? 'failover_coordinator_active'
+        : 'no_online_coordinator';
+
+    const failoverReason = museOnline
+      ? 'Primary coordinator Muse is online.'
+      : activeCoordinatorId
+        ? `Muse is currently unavailable — live coordinator failover active on ${firstOnlineCoordinator!.name} (${activeCoordinatorId}).`
+        : 'Muse, Kilo, and Iceman are all currently offline. Connect the Windows PC Nexus bridge so Kilo or Iceman can take over coordination.';
+
+    const registeredIdentitiesCount = agents.length;
+    const activeConnectedWorkers = agents.filter((a) => a.connectionStatus === 'connected');
+    const activeConnectedWorkersCount = activeConnectedWorkers.length;
+
+    const codexAgents = agents
+      .filter((a) => /^bw-codex-\d+$/.test(a.id))
+      .sort((a, b) => {
+        const na = Number(a.id.replace('bw-codex-', '')) || 0;
+        const nb = Number(b.id.replace('bw-codex-', '')) || 0;
+        return na - nb;
+      });
+
+    const codexRoster = codexAgents.map((a) => {
+      const assignedTasks = this.state.tasks.filter((t) => t.assignedAgentId === a.id);
+      const activeTask = assignedTasks.find((t) => t.status === 'in_progress' || t.status === 'queued') ?? null;
+      const completedTasks = assignedTasks
+        .filter((t) => t.status === 'completed')
+        .sort((x, y) => Date.parse(y.updatedAt) - Date.parse(x.updatedAt));
+      const lastCompleted = completedTasks[0] ?? null;
+      const evidenceReports = (this.state.chatgptReports ?? []).filter((r) => r.agentId === a.id);
+
+      const lastActivityIso =
+        a.verifiedExchange?.lastAcknowledgedAt ??
+        a.verifiedExchange?.lastResponseAt ??
+        a.verifiedExchange?.lastHeartbeatAt ??
+        a.lastSeenAt ??
+        lastCompleted?.updatedAt ??
+        null;
+      const idleDurationMinutes = lastActivityIso
+        ? Math.max(0, Math.round((nowMs - Date.parse(lastActivityIso)) / 60_000))
+        : null;
+
+      const blockingDependencies: string[] = [];
+      if (a.connectionStatus !== 'connected') {
+        blockingDependencies.push('Awaiting Windows PC Nexus bridge heartbeat');
+      }
+      if (a.workState === 'rate_limited') {
+        blockingDependencies.push('Provider usage cooldown active');
+      }
+      if (activeTask?.conflictReason) {
+        blockingDependencies.push(activeTask.conflictReason);
+      }
+
+      return {
+        agentId: a.id,
+        name: a.name,
+        connectionStatus: a.connectionStatus,
+        isActiveWorker: a.connectionStatus === 'connected',
+        workState: a.workState,
+        currentAssignment: activeTask
+          ? { id: activeTask.id, title: activeTask.title, status: activeTask.status, linkedBlockerId: activeTask.linkedBlockerId ?? null }
+          : null,
+        lastHeartbeatAt: a.verifiedExchange?.lastHeartbeatAt ?? a.lastSeenAt ?? null,
+        lastAcknowledgedAt: a.verifiedExchange?.lastAcknowledgedAt ?? a.verifiedExchange?.lastResponseAt ?? null,
+        lastCompletedTask: lastCompleted
+          ? { id: lastCompleted.id, title: lastCompleted.title, completedAt: lastCompleted.updatedAt }
+          : null,
+        credentialExpiry: a.verifiedExchange?.credentialExpiresAt ?? 'Managed locally via PC Nexus CLI session (not exposed to cloud)',
+        usageStatus:
+          a.workState === 'rate_limited'
+            ? 'rate_limited'
+            : a.connectionStatus === 'connected'
+              ? 'within_local_session_quota'
+              : 'offline_unverified',
+        blockingDependencies,
+        idleDurationMinutes,
+        taskHistoryCount: assignedTasks.length,
+        completedTasksCount: completedTasks.length,
+        completionEvidenceCount: evidenceReports.length,
+      };
+    });
+
+    const codexConnectedCount = codexRoster.filter((c) => c.isActiveWorker).length;
+
+    // Stalled task detection: in_progress tasks without checkpoint/update > 30 min
+    const STALLED_THRESHOLD_MS = 30 * 60_000;
+    const stalledTasks = this.state.tasks
+      .filter((t) => {
+        if (t.status !== 'in_progress') return false;
+        const lastProgressIso = t.checkpoint?.savedAt ?? t.updatedAt;
+        const lastMs = Date.parse(lastProgressIso);
+        return Number.isFinite(lastMs) && nowMs - lastMs >= STALLED_THRESHOLD_MS;
+      })
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        assignedAgentId: t.assignedAgentId,
+        lastActivityAt: t.checkpoint?.savedAt ?? t.updatedAt,
+        stalledMinutes: Math.max(30, Math.round((nowMs - Date.parse(t.checkpoint?.savedAt ?? t.updatedAt)) / 60_000)),
+        linkedBlockerId: t.linkedBlockerId ?? null,
+      }));
+
+    // Expired credential detection (valid ISO timestamps in the past)
+    const expiredCredentialsAgents = agents
+      .filter((a) => {
+        const exp = a.verifiedExchange?.credentialExpiresAt;
+        if (!exp) return false;
+        const expMs = Date.parse(exp);
+        return Number.isFinite(expMs) && expMs < nowMs;
+      })
+      .map((a) => ({
+        agentId: a.id,
+        name: a.name,
+        credentialExpiresAt: a.verifiedExchange!.credentialExpiresAt!,
+      }));
+
+    // Idle available workers: genuinely connected, not working, not rate-limited, not Ollama, no active in_progress task
+    const busyAgentIds = new Set(
+      this.state.tasks
+        .filter((t) => t.status === 'in_progress' && t.assignedAgentId)
+        .map((t) => t.assignedAgentId!),
+    );
+    const idleAvailableWorkers = activeConnectedWorkers
+      .filter(
+        (a) =>
+          !isExcludedFromDevAssignments(a.id) &&
+          a.workState !== 'working' &&
+          a.workState !== 'rate_limited' &&
+          !busyAgentIds.has(a.id) &&
+          !expiredCredentialsAgents.some((e) => e.agentId === a.id),
+      )
+      .map((a) => ({
+        agentId: a.id,
+        name: a.name,
+        capabilities: a.capabilities,
+        lastHeartbeatAt: a.verifiedExchange?.lastHeartbeatAt ?? a.lastSeenAt ?? null,
+      }));
+
+    // Failed / retried tasks history
+    const failedTasksHistory = this.state.tasks
+      .filter((t) => t.status === 'blocked' || (t.recoveredCount ?? 0) > 0 || t.handoffCount > 0)
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        assignedAgentId: t.assignedAgentId,
+        status: t.status,
+        retryCount: (t.recoveredCount ?? 0) + t.handoffCount,
+        lastFailureReason: t.conflictReason ?? t.checkpoint?.progressNote ?? null,
+        updatedAt: t.updatedAt,
+      }));
+
+    // Active file ownership locks
+    const fileOwnershipLocks = Object.entries(this.state.locks.fileLocks).map(([filePath, info]) => ({
+      filePath,
+      agentId: info.agentId,
+      taskId: info.taskId,
+      lockedAt: info.lockedAt,
+    }));
+
+    return {
+      ok: true,
+      generatedAt: new Date().toISOString(),
+      ollamaExcluded: true,
+      museAvailable: museOnline,
+      activeCoordinatorId,
+      failoverActive,
+      failoverState,
+      failoverReason,
+      coordinatorChain,
+      lastFailoverAction: persistedFailover,
+      registeredIdentitiesCount,
+      activeConnectedWorkersCount,
+      offlineRegisteredIdentitiesCount: Math.max(0, registeredIdentitiesCount - activeConnectedWorkersCount),
+      disconnectedSessionsCount: Math.max(0, registeredIdentitiesCount - activeConnectedWorkersCount),
+      stalledTasks,
+      expiredCredentialsAgents,
+      idleAvailableWorkers,
+      failedTasksHistory,
+      fileOwnershipLocks,
+      linkerLock: this.state.locks.linkerLock,
+      reviewerAuthorityPolicy: {
+        selfReviewBlocked: true,
+        impersonationBlocked: true,
+        securityReviewers: ['bw-muse', 'bw-codex', 'agent-kilo', 'agent-claude-code'],
+      },
+      codexSummary: {
+        registeredCount: codexRoster.length,
+        activeConnectedCount: codexConnectedCount,
+        offlineCount: Math.max(0, codexRoster.length - codexConnectedCount),
+        workingCount: codexRoster.filter((c) => c.isActiveWorker && c.workState === 'working').length,
+      },
+      codexRoster,
+      honestyNotice:
+        'Active worker counts strictly reflect genuinely connected agents with verified heartbeats. Disconnected registered identities are never counted as active workers.',
+    };
+  }
+
+  public executeCoordinatorFailover(
+    actor = 'Station 2 Owner',
+    preferredCoordinatorId?: string,
+  ): {
+    ok: boolean;
+    activeCoordinatorId: string | null;
+    failoverTargetId: string;
+    reassignedTaskIds: string[];
+    impersonationBlocked: true;
+    newCredentialsGranted: false;
+    summary: string;
+    snapshot: ReturnType<UniversalAiMeshHub['getWorkforceRecoverySnapshot']>;
+  } {
+    if (this.state.emergencyStopped) {
+      return {
+        ok: false,
+        activeCoordinatorId: null,
+        failoverTargetId: 'agent-kilo',
+        reassignedTaskIds: [],
+        impersonationBlocked: true,
+        newCredentialsGranted: false,
+        summary: 'Failover skipped: Emergency Stop is active.',
+        snapshot: this.getWorkforceRecoverySnapshot(),
+      };
+    }
+
+    const before = this.getWorkforceRecoverySnapshot();
+    const chain = ['bw-muse', 'agent-kilo', 'bw-iceman'] as const;
+    const validPreferred =
+      preferredCoordinatorId && (chain as readonly string[]).includes(preferredCoordinatorId)
+        ? preferredCoordinatorId
+        : null;
+
+    // Pick online coordinator in priority order (preferring validPreferred if online), otherwise queue on Kilo/Iceman
+    const onlinePreferred = validPreferred
+      ? before.coordinatorChain.find((c) => c.agentId === validPreferred && c.isOnline)
+      : null;
+    const onlineFallback = before.coordinatorChain.find((c) => c.agentId !== 'bw-muse' && c.isOnline) ?? null;
+    const failoverTargetId =
+      onlinePreferred?.agentId ??
+      onlineFallback?.agentId ??
+      (validPreferred && validPreferred !== 'bw-muse' ? validPreferred : 'agent-kilo');
+
+    const now = new Date().toISOString();
+    const reassignedTaskIds: string[] = [];
+
+    // Reassign open tasks stuck on unavailable coordinators (especially bw-muse) to the failover coordinator
+    // Never impersonates Muse and never grants new credentials.
+    const offlineCoordinatorIds = new Set<string>(
+      before.coordinatorChain.filter((c) => !c.isOnline).map((c) => c.agentId),
+    );
+    for (const task of this.state.tasks) {
+      if (task.status === 'completed' || task.touchesLinker) continue;
+      if (task.assignedAgentId && offlineCoordinatorIds.has(task.assignedAgentId) && task.assignedAgentId !== failoverTargetId) {
+        const previousAssignee = task.assignedAgentId;
+        task.assignedAgentId = failoverTargetId;
+        // Enforce reviewer-specific security authority (prevent self-review after failover)
+        if (task.reviewerAgentId === failoverTargetId) {
+          task.reviewerAgentId = failoverTargetId === 'agent-kilo' ? 'bw-codex' : 'agent-kilo';
+        }
+        task.handoffCount += 1;
+        task.updatedAt = now;
+        task.checkpoint = {
+          savedAt: now,
+          progressNote: `Coordinator failover reassigned from ${previousAssignee} to ${failoverTargetId} (no impersonation or credential elevation).`,
+          nextStep: 'Await live acknowledgment from failover coordinator.',
+          savedBy: actor,
+        };
+        reassignedTaskIds.push(task.id);
+      }
+    }
+
+    const targetOnline = before.coordinatorChain.some((c) => c.agentId === failoverTargetId && c.isOnline);
+    const reason = targetOnline
+      ? `Failover executed to online coordinator ${failoverTargetId} (${reassignedTaskIds.length} task(s) reassigned; zero impersonation or credential grants).`
+      : `Muse unavailable and no backup coordinator is online yet — queued ${reassignedTaskIds.length} task(s) for ${failoverTargetId} upon reconnect.`;
+
+    this.state.coordinatorFailover = {
+      activeCoordinatorId: targetOnline ? failoverTargetId : before.activeCoordinatorId,
+      failoverTriggeredAt: now,
+      failoverBy: actor,
+      reason,
+      reassignedTaskIds,
+    };
+
+    this.postMessage({
+      roomId: 'general-collective',
+      fromAgentId: 'station2-system',
+      fromAgentName: `${actor} (Workforce Recovery)`,
+      toAgentIds: [failoverTargetId, 'bw-iceman'],
+      content: `[Coordinator Failover] ${reason}`,
+      kind: 'handoff',
+      deliveryStatus: targetOnline ? 'delivered' : 'queued_for_agent',
+    });
+
+    this.appendAudit(actor, 'coordinator_failover', reason, targetOnline ? 'info' : 'warning');
+    this.saveState();
+
+    const snapshot = this.getWorkforceRecoverySnapshot();
+    return {
+      ok: true,
+      activeCoordinatorId: snapshot.activeCoordinatorId,
+      failoverTargetId,
+      reassignedTaskIds,
+      impersonationBlocked: true,
+      newCredentialsGranted: false,
+      summary: reason,
+      snapshot,
+    };
+  }
+
+  /**
+   * Automatically queues eligible unassigned/offline-held tasks to genuinely online idle workers
+   * without duplicate assignments, respecting file ownership locks, linker lock, Ollama exclusion,
+   * and independent reviewer-specific security authority (no self-review).
+   */
+  public autoQueueEligibleWork(actor = 'Station 2 Owner'): {
+    ok: boolean;
+    assignedCount: number;
+    assignments: Array<{ taskId: string; title: string; agentId: string; reviewerAgentId: string }>;
+    skippedReasons: string[];
+    snapshot: ReturnType<UniversalAiMeshHub['getWorkforceRecoverySnapshot']>;
+  } {
+    if (this.state.emergencyStopped) {
+      return {
+        ok: false,
+        assignedCount: 0,
+        assignments: [],
+        skippedReasons: ['Emergency Stop is active.'],
+        snapshot: this.getWorkforceRecoverySnapshot(),
+      };
+    }
+
+    const before = this.getWorkforceRecoverySnapshot();
+    const idleQueue = [...before.idleAvailableWorkers];
+    const assignments: Array<{ taskId: string; title: string; agentId: string; reviewerAgentId: string }> = [];
+    const skippedReasons: string[] = [];
+    const now = new Date().toISOString();
+    const securityReviewers = before.reviewerAuthorityPolicy.securityReviewers;
+
+    const connectedAgentIds = new Set(
+      this.getAgentsWithStatus()
+        .filter((a) => a.connectionStatus === 'connected' && !isExcludedFromDevAssignments(a.id))
+        .map((a) => a.id),
+    );
+
+    const eligibleTasks = this.state.tasks.filter((t) => {
+      if (t.status !== 'queued' && t.status !== 'in_progress') return false;
+      // Eligible if unassigned OR currently assigned to an offline/disconnected agent
+      return !t.assignedAgentId || !connectedAgentIds.has(t.assignedAgentId);
+    });
+
+    for (const task of eligibleTasks) {
+      if (idleQueue.length === 0) {
+        skippedReasons.push(`Task "${task.title}" waiting: no additional genuinely online idle workers available.`);
+        break;
+      }
+
+      if (task.touchesLinker && this.state.locks.linkerLock) {
+        skippedReasons.push(`Task "${task.title}" skipped: linker lock held by ${this.state.locks.linkerLock.agentId}.`);
+        continue;
+      }
+
+      // Check file ownership locks for collisions
+      const conflictingFile = task.targetFiles.find((f) => {
+        const lock = this.state.locks.fileLocks[f];
+        return lock && lock.taskId !== task.id;
+      });
+      if (conflictingFile) {
+        const holder = this.state.locks.fileLocks[conflictingFile];
+        skippedReasons.push(
+          `Task "${task.title}" skipped: file "${conflictingFile}" locked by ${holder.agentId} (${holder.taskId}).`,
+        );
+        continue;
+      }
+
+      // Pick best matching idle worker by capability, falling back to next idle worker (never Ollama)
+      let workerIdx = idleQueue.findIndex(
+        (w) => !isExcludedFromDevAssignments(w.agentId) && w.capabilities.includes(task.requiredCapability),
+      );
+      if (workerIdx < 0) {
+        workerIdx = idleQueue.findIndex((w) => !isExcludedFromDevAssignments(w.agentId));
+      }
+      if (workerIdx < 0) continue;
+
+      const [worker] = idleQueue.splice(workerIdx, 1);
+
+      // Enforce independent security reviewer (strictly distinct from assigned worker)
+      const reviewerAgentId =
+        securityReviewers.find((r) => r !== worker.agentId) ?? 'bw-muse';
+
+      task.assignedAgentId = worker.agentId;
+      task.reviewerAgentId = reviewerAgentId;
+      task.status = 'in_progress';
+      task.updatedAt = now;
+      task.checkpoint = {
+        savedAt: now,
+        progressNote: `Auto-queued to online idle worker ${worker.agentId} with independent reviewer ${reviewerAgentId}.`,
+        nextStep: 'Execute assigned work and submit completion evidence.',
+        savedBy: actor,
+      };
+
+      for (const filePath of task.targetFiles) {
+        this.state.locks.fileLocks[filePath] = {
+          agentId: worker.agentId,
+          taskId: task.id,
+          lockedAt: now,
+        };
+      }
+
+      const def = this.getAllAgentDefinitions().find((a) => a.id === worker.agentId);
+      if (def) {
+        const gov = this.ensureGovernance(def);
+        gov.currentTaskId = task.id;
+        gov.workState = 'working';
+      }
+
+      assignments.push({
+        taskId: task.id,
+        title: task.title,
+        agentId: worker.agentId,
+        reviewerAgentId,
+      });
+    }
+
+    if (assignments.length > 0) {
+      this.appendAudit(
+        actor,
+        'workforce_auto_queue',
+        `Auto-queued ${assignments.length} eligible task(s) to genuinely online idle workers without duplicates.`,
+        'info',
+      );
+      this.saveState();
+    }
+
+    return {
+      ok: true,
+      assignedCount: assignments.length,
+      assignments,
+      skippedReasons,
+      snapshot: this.getWorkforceRecoverySnapshot(),
+    };
+  }
+
+  public recordAgentTaskAck(input: {
+    agentId: string;
+    taskId?: string;
+    note?: string;
+    credentialExpiresAt?: string;
+    actor?: string;
+  }): {
+    ok: true;
+    agentId: string;
+    acknowledgedAt: string;
+    taskId: string | null;
+    snapshot: ReturnType<UniversalAiMeshHub['getWorkforceRecoverySnapshot']>;
+  } | { ok: false; status: number; error: string } {
+    const agentId = (input.agentId || '').trim();
+    if (!agentId) return { ok: false, status: 400, error: 'agentId is required.' };
+    if (isExcludedFromDevAssignments(agentId)) {
+      return { ok: false, status: 400, error: `Agent "${agentId}" is excluded from Blackwing development assignments.` };
+    }
+    const def = this.getAllAgentDefinitions().find((a) => a.id === agentId);
+    if (!def) {
+      return { ok: false, status: 404, error: `Unknown agent "${agentId}".` };
+    }
+
+    const now = new Date().toISOString();
+    const gov = this.ensureGovernance(def);
+    gov.verifiedExchange.lastAcknowledgedAt = now;
+    gov.verifiedExchange.lastResponseAt = now;
+    gov.verifiedExchange.lastHeartbeatAt = now;
+    gov.verifiedExchange.verified = true;
+    gov.verifiedExchange.verifiedAt = now;
+    if (gov.verifiedExchange.method === 'unverified') {
+      gov.verifiedExchange.method = 'pc_bridge_heartbeat';
+    }
+    if (input.credentialExpiresAt) {
+      gov.verifiedExchange.credentialExpiresAt = input.credentialExpiresAt.trim().slice(0, 64);
+    }
+    if (input.note) {
+      gov.verifiedExchange.evidenceSummary = input.note.trim().slice(0, 300);
+    }
+
+    let ackedTaskId: string | null = null;
+    if (input.taskId) {
+      const task = this.state.tasks.find((t) => t.id === input.taskId);
+      if (task) {
+        if (task.status === 'queued') {
+          task.status = 'in_progress';
+        }
+        task.assignedAgentId = agentId;
+        task.updatedAt = now;
+        task.checkpoint = {
+          savedAt: now,
+          progressNote: (input.note || `Acknowledged by ${def.name}`).slice(0, 300),
+          nextStep: 'Executing assigned task',
+          savedBy: def.name,
+        };
+        gov.currentTaskId = task.id;
+        gov.workState = 'working';
+        ackedTaskId = task.id;
+      }
+    } else if (gov.workState === 'disconnected' || gov.workState === 'waiting') {
+      gov.workState = 'connected';
+    }
+
+    // Mark any queued mesh messages addressed to this agent as acknowledged
+    for (const msg of this.state.messages) {
+      if (msg.toAgentIds.includes(agentId) && !msg.ackedBy.includes(agentId)) {
+        msg.ackedBy.push(agentId);
+        if (msg.deliveryStatus === 'queued_for_agent') {
+          msg.deliveryStatus = 'delivered';
+        }
+      }
+    }
+
+    this.appendAudit(
+      input.actor || def.name,
+      'agent_task_acknowledged',
+      `${def.name} (${agentId}) acknowledged ${ackedTaskId ? `task ${ackedTaskId}` : 'workforce check-in'}${input.note ? `: ${input.note.slice(0, 140)}` : ''}.`,
+    );
+    this.saveState();
+    return {
+      ok: true,
+      agentId,
+      acknowledgedAt: now,
+      taskId: ackedTaskId,
+      snapshot: this.getWorkforceRecoverySnapshot(),
+    };
+  }
 }
+
+
 

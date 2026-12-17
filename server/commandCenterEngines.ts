@@ -105,12 +105,21 @@ export interface PcScreenPreview {
   note: string;
 }
 
+export type PcCommandLifecycleState =
+  | 'pending_approval'
+  | 'queued'
+  | 'executing'
+  | 'succeeded'
+  | 'failed'
+  | 'expired';
+
 export interface RestrictedCommandSpec {
   id: string;
   label: string;
   description: string;
   argv: string[];
-  category: 'diagnostics' | 'git' | 'ai_runtime' | 'tests' | 'task_control';
+  category: 'diagnostics' | 'git' | 'game_control' | 'tests' | 'task_control';
+  requiresOwnerApproval?: boolean;
 }
 
 export interface QueuedPcCommand {
@@ -119,8 +128,14 @@ export interface QueuedPcCommand {
   argv: string[];
   requestedBy: string;
   targetTaskId?: string;
+  approvalId?: string;
   status: 'pending' | 'dispatched' | 'completed' | 'failed' | 'rejected';
+  lifecycleState: PcCommandLifecycleState;
   createdAt: string;
+  expiresAt?: string;
+  acknowledgedAt?: string;
+  startedAt?: string;
+  bridgeHost?: string;
   completedAt?: string;
   exitCode?: number | null;
   output?: string;
@@ -162,12 +177,43 @@ export const RESTRICTED_PC_COMMANDS: Record<string, RestrictedCommandSpec> = {
     argv: ['node', '-v'],
     category: 'diagnostics',
   },
-  ollama_list: {
-    id: 'ollama_list',
-    label: 'List Local Ollama Models',
-    description: 'Inspect locally installed Ollama models.',
-    argv: ['ollama', 'list'],
-    category: 'ai_runtime',
+  check_kronus_status: {
+    id: 'check_kronus_status',
+    label: 'Check Kronus & BO7 Status',
+    description: 'Read-only probe of Kronus Launcher and BO7 process state on Windows PC.',
+    argv: ['__bridge_game_control__', 'check_kronus_status'],
+    category: 'game_control',
+  },
+  launch_kronus_mod: {
+    id: 'launch_kronus_mod',
+    label: 'Launch Isolated Kronus Mod',
+    description: 'Owner-approved isolated Kronus Launcher startup (Rule 001 safe; never touches stock BO7 files).',
+    argv: ['__bridge_game_control__', 'launch_kronus_mod'],
+    category: 'game_control',
+    requiresOwnerApproval: true,
+  },
+  stop_bo7_session: {
+    id: 'stop_bo7_session',
+    label: 'Stop BO7 Playtest Session',
+    description: 'Owner-approved clean stop of an active BO7 playtest session.',
+    argv: ['__bridge_game_control__', 'stop_bo7_session'],
+    category: 'game_control',
+    requiresOwnerApproval: true,
+  },
+  mods_toggle: {
+    id: 'mods_toggle',
+    label: 'Toggle Authorized Blackwing Mod Manifest',
+    description: 'Owner-approved enable/disable of isolated Kronus mod manifest (Rule 001 safe; zero stock edits).',
+    argv: ['__bridge_game_control__', 'mods_toggle'],
+    category: 'game_control',
+    requiresOwnerApproval: true,
+  },
+  fps_monitoring: {
+    id: 'fps_monitoring',
+    label: 'Capture Live GPU / FPS Telemetry Sample',
+    description: 'Read-only PC telemetry probe returning live RTX 3060 GPU/VRAM/frametime snapshot.',
+    argv: ['__bridge_diag__', 'fps_monitoring'],
+    category: 'diagnostics',
   },
   run_station_tests: {
     id: 'run_station_tests',
@@ -185,16 +231,16 @@ export const RESTRICTED_PC_COMMANDS: Record<string, RestrictedCommandSpec> = {
   },
   disk_space: {
     id: 'disk_space',
-    label: 'Check Disk Space',
-    description: 'Inspect mounted drive capacity and free space.',
-    argv: ['df', '-h'],
+    label: 'Check Disk Space (All Drives)',
+    description: 'Inspect mounted drive capacity and free space across C:, D:, E:, F: and external drives.',
+    argv: ['__bridge_diag__', 'disk_space'],
     category: 'diagnostics',
   },
   list_processes: {
     id: 'list_processes',
     label: 'Inspect Active Processes',
     description: 'Snapshot running process CPU/memory table (read-only).',
-    argv: ['ps', '-eo', 'pid,comm,%cpu,%mem'],
+    argv: ['__bridge_diag__', 'list_processes'],
     category: 'diagnostics',
   },
   pause_task: {
@@ -315,8 +361,10 @@ export interface MapReadinessRecord {
 // ============================================================================
 export type ApprovalCategory =
   | 'offline_task'
+  | 'security_clearance'
   | 'installation'
   | 'live_launch'
+  | 'destructive_operation'
   | 'privileged_change'
   | 'public_deployment'
   | 'spending_request';
@@ -346,15 +394,33 @@ export interface ApprovalRequestRecord {
   decisionNote: string | null;
 }
 
+export interface PcAuthGateSyncState {
+  syncVersion: number;
+  leaseHash: string;
+  syncedAt: string;
+  syncedToPcBridge: boolean;
+  lastPcAckAt: string | null;
+  lastPcHost: string | null;
+  requiresPcSync: boolean;
+}
+
 export interface ScopedAutoApprovalLease {
   enabled: boolean;
   allowedOfflineScopes: string[];
+  allowedMapIds: string[];
+  allowedAgentIds: string[];
   explicitlyExcludedCategories: ApprovalCategory[];
+  durationDays: number;
   expiresAt: string | null;
   maxTasksPerLease: number;
   tasksApprovedInLease: number;
   grantedBy: string | null;
   grantedAt: string | null;
+  renewalCount: number;
+  lastRenewedAt: string | null;
+  revokedAt: string | null;
+  revokedBy: string | null;
+  pcAuthGateSync: PcAuthGateSyncState;
 }
 
 export interface AuthorizationAuditEntry {
@@ -367,6 +433,9 @@ export interface AuthorizationAuditEntry {
     | 'owner_denied'
     | 'scoped_auto_approved'
     | 'lease_updated'
+    | 'lease_renewed_7d'
+    | 'lease_revoked'
+    | 'pc_auth_gate_synced'
     | 'emergency_revocation'
     | 'restricted_command_blocked';
   targetId: string;
@@ -451,12 +520,48 @@ interface CommandCenterDiskState {
 }
 
 const EXPLICIT_APPROVAL_ONLY_CATEGORIES: ApprovalCategory[] = [
+  'security_clearance',
   'installation',
   'live_launch',
+  'destructive_operation',
   'privileged_change',
   'public_deployment',
   'spending_request',
 ];
+
+const DEFAULT_OFFLINE_MAP_SCOPES = [
+  'bw_survival_original',
+  'bw_independent_original_01',
+  'nacht',
+  'giant',
+  'kino',
+  'mustafar',
+];
+
+const DEFAULT_OFFLINE_AGENT_SCOPES = [
+  'bw-muse',
+  'agent-kilo',
+  'bw-iceman',
+  'bw-gamedev',
+  'bw-anti',
+  'bw-codex',
+  'all_authorized_codex_1_to_30',
+];
+
+function computeLeaseHash(lease: {
+  enabled: boolean;
+  allowedOfflineScopes: string[];
+  allowedMapIds: string[];
+  allowedAgentIds: string[];
+  expiresAt: string | null;
+  syncVersion: number;
+}): string {
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify(lease))
+    .digest('hex')
+    .slice(0, 24);
+}
 
 const VALIDATION_WEAKENING_PATTERNS = [
   /--no-verify/i,
@@ -888,10 +993,12 @@ function createInitialKnowledge(): KnowledgeEntry[] {
 }
 
 export class CommandCenterEngines {
+  private readonly dataDir: string;
   private readonly statePath: string;
   private state: CommandCenterDiskState;
 
-  constructor(private readonly dataDir: string, hostedVersion = '2.4.0') {
+  constructor(dataDir: string, hostedVersion = '2.4.0') {
+    this.dataDir = dataDir;
     fs.mkdirSync(this.dataDir, { recursive: true });
     this.statePath = path.join(this.dataDir, 'command-center-state.json');
     this.state = this.loadOrInit(hostedVersion);
@@ -932,13 +1039,42 @@ export class CommandCenterEngines {
             enabled: Boolean(parsed.scopedAutoApproval?.enabled),
             allowedOfflineScopes: Array.isArray(parsed.scopedAutoApproval?.allowedOfflineScopes)
               ? parsed.scopedAutoApproval.allowedOfflineScopes
-              : ['offline_validation', 'offline_code_review', 'offline_knowledge_sync'],
+              : ['offline_validation', 'offline_code_review', 'offline_knowledge_sync', 'offline_compiler_diagnostics', 'offline_build_prep'],
+            allowedMapIds:
+              Array.isArray(parsed.scopedAutoApproval?.allowedMapIds) && parsed.scopedAutoApproval.allowedMapIds.length > 0
+                ? parsed.scopedAutoApproval.allowedMapIds
+                : [...DEFAULT_OFFLINE_MAP_SCOPES],
+            allowedAgentIds:
+              Array.isArray(parsed.scopedAutoApproval?.allowedAgentIds) && parsed.scopedAutoApproval.allowedAgentIds.length > 0
+                ? parsed.scopedAutoApproval.allowedAgentIds.filter((a) => a !== 'local-ollama')
+                : [...DEFAULT_OFFLINE_AGENT_SCOPES],
             explicitlyExcludedCategories: [...EXPLICIT_APPROVAL_ONLY_CATEGORIES],
+            durationDays: parsed.scopedAutoApproval?.durationDays ?? 7,
             expiresAt: parsed.scopedAutoApproval?.expiresAt ?? null,
-            maxTasksPerLease: parsed.scopedAutoApproval?.maxTasksPerLease ?? 10,
+            maxTasksPerLease: parsed.scopedAutoApproval?.maxTasksPerLease ?? 100,
             tasksApprovedInLease: parsed.scopedAutoApproval?.tasksApprovedInLease ?? 0,
             grantedBy: parsed.scopedAutoApproval?.grantedBy ?? null,
             grantedAt: parsed.scopedAutoApproval?.grantedAt ?? null,
+            renewalCount: parsed.scopedAutoApproval?.renewalCount ?? 0,
+            lastRenewedAt: parsed.scopedAutoApproval?.lastRenewedAt ?? null,
+            revokedAt: parsed.scopedAutoApproval?.revokedAt ?? null,
+            revokedBy: parsed.scopedAutoApproval?.revokedBy ?? null,
+            pcAuthGateSync: parsed.scopedAutoApproval?.pcAuthGateSync ?? {
+              syncVersion: 1,
+              leaseHash: computeLeaseHash({
+                enabled: Boolean(parsed.scopedAutoApproval?.enabled),
+                allowedOfflineScopes: ['offline_validation', 'offline_code_review', 'offline_knowledge_sync'],
+                allowedMapIds: [...DEFAULT_OFFLINE_MAP_SCOPES],
+                allowedAgentIds: [...DEFAULT_OFFLINE_AGENT_SCOPES],
+                expiresAt: parsed.scopedAutoApproval?.expiresAt ?? null,
+                syncVersion: 1,
+              }),
+              syncedAt: nowIso(),
+              syncedToPcBridge: false,
+              lastPcAckAt: null,
+              lastPcHost: null,
+              requiresPcSync: false,
+            },
           },
           authorizationAudit: Array.isArray(parsed.authorizationAudit) ? parsed.authorizationAudit.slice(0, 300) : [],
           hubSync: {
@@ -957,6 +1093,7 @@ export class CommandCenterEngines {
       }
     }
 
+    const defaultScopes = ['offline_validation', 'offline_code_review', 'offline_knowledge_sync', 'offline_compiler_diagnostics', 'offline_build_prep'];
     const fresh: CommandCenterDiskState = {
       version: 1,
       knowledge: createInitialKnowledge(),
@@ -985,13 +1122,36 @@ export class CommandCenterEngines {
       approvals: [],
       scopedAutoApproval: {
         enabled: false,
-        allowedOfflineScopes: ['offline_validation', 'offline_code_review', 'offline_knowledge_sync'],
+        allowedOfflineScopes: defaultScopes,
+        allowedMapIds: [...DEFAULT_OFFLINE_MAP_SCOPES],
+        allowedAgentIds: [...DEFAULT_OFFLINE_AGENT_SCOPES],
         explicitlyExcludedCategories: [...EXPLICIT_APPROVAL_ONLY_CATEGORIES],
+        durationDays: 7,
         expiresAt: null,
-        maxTasksPerLease: 10,
+        maxTasksPerLease: 100,
         tasksApprovedInLease: 0,
         grantedBy: null,
         grantedAt: null,
+        renewalCount: 0,
+        lastRenewedAt: null,
+        revokedAt: null,
+        revokedBy: null,
+        pcAuthGateSync: {
+          syncVersion: 1,
+          leaseHash: computeLeaseHash({
+            enabled: false,
+            allowedOfflineScopes: defaultScopes,
+            allowedMapIds: [...DEFAULT_OFFLINE_MAP_SCOPES],
+            allowedAgentIds: [...DEFAULT_OFFLINE_AGENT_SCOPES],
+            expiresAt: null,
+            syncVersion: 1,
+          }),
+          syncedAt: nowIso(),
+          syncedToPcBridge: false,
+          lastPcAckAt: null,
+          lastPcHost: null,
+          requiresPcSync: false,
+        },
       },
       authorizationAudit: [],
       hubSync: {
@@ -1279,7 +1439,27 @@ export class CommandCenterEngines {
   // ==========================================================================
   // ENGINE 2: REMOTE PC COMMAND CENTER & AUTHENTICATED OUTBOUND PC BRIDGE
   // ==========================================================================
+  public expireStalePcCommands(nowMs = Date.now()): QueuedPcCommand[] {
+    const expired: QueuedPcCommand[] = [];
+    for (const cmd of this.state.remotePc.commandQueue) {
+      if (cmd.status !== 'pending' && cmd.status !== 'dispatched') continue;
+      const expMs = cmd.expiresAt
+        ? Date.parse(cmd.expiresAt)
+        : Date.parse(cmd.createdAt) + 15 * 60_000;
+      if (Number.isFinite(expMs) && nowMs > expMs) {
+        cmd.status = 'failed';
+        cmd.lifecycleState = 'expired';
+        cmd.completedAt = nowIso();
+        cmd.error = cmd.error || 'Command expired before Windows PC Bridge returned a result.';
+        expired.push(cmd);
+      }
+    }
+    if (expired.length > 0) this.save();
+    return expired;
+  }
+
   public getRemotePcSnapshot() {
+    this.expireStalePcCommands();
     const lastHb = this.state.remotePc.lastHeartbeatAt;
     const staleSeconds = lastHb ? Math.round((Date.now() - new Date(lastHb).getTime()) / 1000) : null;
     const connected = staleSeconds !== null && staleSeconds <= 120;
@@ -1302,7 +1482,18 @@ export class CommandCenterEngines {
       hardware: connected ? this.state.remotePc.hardware : null,
       screenPreview: this.state.remotePc.screenPreview,
       allowedCommands: Object.values(RESTRICTED_PC_COMMANDS),
-      recentCommands: this.state.remotePc.commandQueue.slice(-30).reverse(),
+      recentCommands: this.state.remotePc.commandQueue.slice(-30).reverse().map((cmd) => ({
+        ...cmd,
+        lifecycleState:
+          cmd.lifecycleState ??
+          (cmd.status === 'pending'
+            ? 'queued'
+            : cmd.status === 'dispatched'
+              ? 'executing'
+              : cmd.status === 'completed'
+                ? 'succeeded'
+                : 'failed'),
+      })),
       securityModel: 'Authenticated outbound PC bridge only (strict command allowlist, zero arbitrary shell execution).',
     };
   }
@@ -1369,6 +1560,7 @@ export class CommandCenterEngines {
     commandKey: string;
     requestedBy: string;
     targetTaskId?: string;
+    approvalId?: string;
   }): QueuedPcCommand {
     const key = (input.commandKey || '').trim();
     const spec = RESTRICTED_PC_COMMANDS[key];
@@ -1383,24 +1575,46 @@ export class CommandCenterEngines {
       throw new Error(`Command "${key}" is not on the restricted Remote PC allowlist.`);
     }
 
+    if (spec.requiresOwnerApproval && !input.approvalId?.trim()) {
+      throw new Error(`Sensitive command "${key}" requires an approved Owner authorization gate before PC execution.`);
+    }
+
     if (spec.category === 'task_control' && !input.targetTaskId?.trim()) {
       throw new Error(`Task control command "${key}" requires a targetTaskId.`);
     }
 
-    const argv = spec.category === 'task_control' ? [...spec.argv, input.targetTaskId!.trim()] : [...spec.argv];
+    // Prevent accidental duplicate active commands for the same key & target task
+    const normalizedTarget = input.targetTaskId?.trim() || undefined;
+    const duplicate = this.state.remotePc.commandQueue.find(
+      (c) =>
+        c.commandKey === key &&
+        (c.targetTaskId || undefined) === normalizedTarget &&
+        (c.status === 'pending' || c.status === 'dispatched')
+    );
+    if (duplicate) {
+      throw new Error(
+        `Duplicate command prevented: "${key}" is already ${duplicate.lifecycleState ?? (duplicate.status === 'pending' ? 'queued' : 'executing')} (${duplicate.id}).`
+      );
+    }
+
+    const argv = spec.category === 'task_control' ? [...spec.argv, normalizedTarget!] : [...spec.argv];
+    const createdMs = Date.now();
     const cmd: QueuedPcCommand = {
       id: makeId('pccmd'),
       commandKey: key,
       argv,
       requestedBy: input.requestedBy,
-      targetTaskId: input.targetTaskId?.trim(),
+      targetTaskId: normalizedTarget,
+      approvalId: input.approvalId?.trim() || undefined,
       status: 'pending',
-      createdAt: nowIso(),
+      lifecycleState: 'queued',
+      createdAt: new Date(createdMs).toISOString(),
+      expiresAt: new Date(createdMs + 15 * 60_000).toISOString(),
     };
 
     // Reflect task control intent immediately on activeDevTasks if matching
-    if (spec.category === 'task_control' && input.targetTaskId) {
-      const task = this.state.remotePc.activeDevTasks.find((t) => t.id === input.targetTaskId);
+    if (spec.category === 'task_control' && normalizedTarget) {
+      const task = this.state.remotePc.activeDevTasks.find((t) => t.id === normalizedTarget);
       if (task) {
         if (key === 'pause_task') task.status = 'paused';
         if (key === 'resume_task') task.status = 'running';
@@ -1417,12 +1631,36 @@ export class CommandCenterEngines {
   }
 
   public pollPendingPcCommands(): QueuedPcCommand[] {
+    this.expireStalePcCommands();
     const pending = this.state.remotePc.commandQueue.filter((c) => c.status === 'pending');
+    const ts = nowIso();
     for (const c of pending) {
       c.status = 'dispatched';
+      c.lifecycleState = 'executing';
+      if (!c.startedAt) c.startedAt = ts;
     }
     if (pending.length > 0) this.save();
     return pending;
+  }
+
+  public acknowledgePcCommand(input: {
+    commandId: string;
+    bridgeHost?: string;
+    note?: string;
+  }): QueuedPcCommand {
+    const cmd = this.state.remotePc.commandQueue.find((c) => c.id === input.commandId);
+    if (!cmd) throw new Error(`PC command ${input.commandId} not found.`);
+    const ts = nowIso();
+    if (cmd.status === 'pending' || cmd.status === 'dispatched') {
+      cmd.status = 'dispatched';
+      cmd.lifecycleState = 'executing';
+    }
+    cmd.acknowledgedAt = ts;
+    if (!cmd.startedAt) cmd.startedAt = ts;
+    if (input.bridgeHost) cmd.bridgeHost = input.bridgeHost.trim().slice(0, 120);
+    if (input.note && !cmd.output) cmd.output = String(input.note).slice(0, 500);
+    this.save();
+    return cmd;
   }
 
   public reportPcCommandResult(input: {
@@ -1430,13 +1668,17 @@ export class CommandCenterEngines {
     exitCode: number;
     output: string;
     error?: string;
+    bridgeHost?: string;
   }): QueuedPcCommand {
     const cmd = this.state.remotePc.commandQueue.find((c) => c.id === input.commandId);
     if (!cmd) throw new Error(`PC command ${input.commandId} not found.`);
-    cmd.status = input.exitCode === 0 ? 'completed' : 'failed';
+    const succeeded = input.exitCode === 0;
+    cmd.status = succeeded ? 'completed' : 'failed';
+    cmd.lifecycleState = succeeded ? 'succeeded' : 'failed';
     cmd.exitCode = input.exitCode;
     cmd.output = String(input.output || '').slice(0, 12000);
     cmd.error = input.error ? String(input.error).slice(0, 2000) : undefined;
+    if (input.bridgeHost) cmd.bridgeHost = input.bridgeHost.trim().slice(0, 120);
     cmd.completedAt = nowIso();
     this.save();
     return cmd;
@@ -1446,16 +1688,22 @@ export class CommandCenterEngines {
     const safeUrl = (stationBaseUrl || 'http://localhost:3000').replace(/\/$/, '');
     return `#!/usr/bin/env python3
 """
-Blackwing Station 2 — Authenticated Outbound PC Command Bridge
+Blackwing Station 2 — Authenticated Outbound PC Command & Telemetry Bridge (v2.5)
 - Outbound HTTPS polling only (never opens inbound ports on your PC).
-- Strictly executes allowlisted diagnostic/build commands using shell=False.
+- Strictly executes allowlisted diagnostic/build/game commands with shell=False.
+- Reports real multi-drive disk space (C:, D:, E:, F:, G:), CPU, RAM, GPU, VRAM,
+  Kronus/BO7 process status, and compiler log tails from BLACKWING_LOG_DIR.
+- Acknowledges every command (queued -> executing -> succeeded | failed).
+- Ollama is excluded from active development commands.
 - Requires BLACKWING_WRITE_TOKEN in your environment (never hardcode secrets).
 """
+import glob
 import json
 import os
 import platform
 import shutil
 import socket
+import string
 import subprocess
 import sys
 import time
@@ -1464,17 +1712,16 @@ import urllib.error
 
 STATION_URL = os.environ.get("BLACKWING_STATION_URL", "${safeUrl}").rstrip("/")
 WRITE_TOKEN = os.environ.get("BLACKWING_WRITE_TOKEN", "")
-BRIDGE_VERSION = "2.4.0-pc-bridge"
+LOG_DIR = os.environ.get("BLACKWING_LOG_DIR", r"C:\\BO7 Kronos\\logs")
+KRONUS_EXE = os.environ.get("BLACKWING_KRONUS_EXE", r"C:\\BO7 Kronos\\KronosLauncher.exe")
+BRIDGE_VERSION = "2.5.0-pc-bridge"
 
 ALLOWED_COMMANDS = {
     "git_status": ["git", "status", "--short"],
     "git_log": ["git", "log", "-n", "10", "--oneline"],
     "node_version": ["node", "-v"],
-    "ollama_list": ["ollama", "list"],
     "run_station_tests": ["npm", "test"],
     "run_compiler_tests": ["python3", "-m", "unittest", "discover", "-s", "compiler_tools/tests", "-p", "test_bo7_*.py"],
-    "disk_space": ["df", "-h"],
-    "list_processes": ["ps", "-eo", "pid,comm,%cpu,%mem"],
 }
 
 
@@ -1489,14 +1736,54 @@ def api_request(method: str, path: str, body=None):
         return json.loads(resp.read().decode("utf-8"))
 
 
+def collect_all_disks():
+    disks = []
+    seen = set()
+    try:
+        import psutil  # type: ignore
+        for part in psutil.disk_partitions(all=False):
+            if part.mountpoint in seen:
+                continue
+            try:
+                usage = psutil.disk_usage(part.mountpoint)
+                seen.add(part.mountpoint)
+                disks.append({
+                    "mount": part.mountpoint,
+                    "usedGb": round(usage.used / (1024**3), 2),
+                    "totalGb": round(usage.total / (1024**3), 2),
+                    "freeGb": round(usage.free / (1024**3), 2),
+                })
+            except Exception:
+                continue
+    except Exception:
+        pass
+    if not disks and os.name == "nt":
+        for letter in string.ascii_uppercase:
+            drive = f"{letter}:\\\\"
+            if os.path.exists(drive):
+                try:
+                    total, used, free = shutil.disk_usage(drive)
+                    disks.append({
+                        "mount": f"{letter}:",
+                        "usedGb": round(used / (1024**3), 2),
+                        "totalGb": round(total / (1024**3), 2),
+                        "freeGb": round(free / (1024**3), 2),
+                    })
+                except Exception:
+                    continue
+    if not disks:
+        total, used, free = shutil.disk_usage(os.getcwd())
+        disks.append({
+            "mount": os.getcwd(),
+            "usedGb": round(used / (1024**3), 2),
+            "totalGb": round(total / (1024**3), 2),
+            "freeGb": round(free / (1024**3), 2),
+        })
+    return disks
+
+
 def collect_hardware():
-    total, used, free = shutil.disk_usage(os.getcwd())
-    disks = [{
-        "mount": os.getcwd(),
-        "usedGb": round(used / (1024**3), 2),
-        "totalGb": round(total / (1024**3), 2),
-        "freeGb": round(free / (1024**3), 2),
-    }]
+    disks = collect_all_disks()
     cpu_pct = 0.0
     ram_used = 0.0
     ram_total = 0.0
@@ -1544,12 +1831,92 @@ def collect_hardware():
     }
 
 
+def probe_kronus_and_bo7():
+    kronus_running = False
+    bo7_running = False
+    try:
+        import psutil  # type: ignore
+        for p in psutil.process_iter(["name"]):
+            nm = (p.info.get("name") or "").lower()
+            if "kronos" in nm or "kronus" in nm:
+                kronus_running = True
+            if "blackops7" in nm or "bo7" in nm or "cod.exe" in nm:
+                bo7_running = True
+    except Exception:
+        pass
+    return {
+        "kronusLauncherStatus": "running" if kronus_running else "stopped",
+        "bo7Running": bo7_running,
+    }
+
+
+def tail_compiler_logs():
+    entries = []
+    if not os.path.isdir(LOG_DIR):
+        return entries
+    files = sorted(glob.glob(os.path.join(LOG_DIR, "*.log")), key=os.path.getmtime, reverse=True)[:2]
+    for fp in files:
+        try:
+            with open(fp, "r", encoding="utf-8", errors="ignore") as f:
+                lines = f.readlines()[-10:]
+            for line in lines:
+                txt = line.strip()
+                if not txt:
+                    continue
+                low = txt.lower()
+                lvl = "error" if ("error" in low or "crash" in low or "0xc000" in low) else ("warn" if "warn" in low else "info")
+                entries.append({
+                    "stream": os.path.basename(fp),
+                    "level": lvl,
+                    "message": txt[:900],
+                })
+        except Exception:
+            continue
+    return entries[-20:]
+
+
+def execute_builtin_command(key: str):
+    if key == "disk_space":
+        disks = collect_all_disks()
+        lines = [f"{d['mount']}  free={d['freeGb']}GB  used={d['usedGb']}GB  total={d['totalGb']}GB" for d in disks]
+        return 0, "\\n".join(lines), None
+    if key == "list_processes":
+        try:
+            import psutil  # type: ignore
+            procs = sorted(psutil.process_iter(["pid", "name", "cpu_percent", "memory_info"]), key=lambda p: p.info.get("cpu_percent") or 0, reverse=True)[:20]
+            lines = [f"{p.info['pid']}  {p.info['name']}  cpu={p.info.get('cpu_percent')}%  mem={round((p.info['memory_info'].rss if p.info.get('memory_info') else 0)/(1024**2), 1)}MB" for p in procs]
+            return 0, "\\n".join(lines), None
+        except Exception as exc:
+            return 1, "", f"Process inspection requires psutil: {exc}"
+    if key == "check_kronus_status":
+        status = probe_kronus_and_bo7()
+        return 0, json.dumps(status), None
+    if key == "launch_kronus_mod":
+        if not os.path.isfile(KRONUS_EXE):
+            return 1, "", f"Kronus launcher binary not found at {KRONUS_EXE}. Set BLACKWING_KRONUS_EXE."
+        subprocess.Popen([KRONUS_EXE], shell=False)
+        return 0, f"Launched Kronus Launcher from {KRONUS_EXE} (Rule 001 isolated mod container).", None
+    if key == "stop_bo7_session":
+        stopped = []
+        try:
+            import psutil  # type: ignore
+            for p in psutil.process_iter(["pid", "name"]):
+                nm = (p.info.get("name") or "").lower()
+                if "blackops7" in nm or "bo7" in nm:
+                    p.terminate()
+                    stopped.append(f"{nm}:{p.info['pid']}")
+            return 0, f"Requested clean termination for: {', '.join(stopped) if stopped else 'no active BO7 process'}", None
+        except Exception as exc:
+            return 1, "", f"Failed stopping BO7 process: {exc}"
+    return None, "", None
+
+
 def main():
     if not WRITE_TOKEN:
         print("ERROR: Set BLACKWING_WRITE_TOKEN in your environment first.", file=sys.stderr)
         sys.exit(1)
     host = socket.gethostname()
-    print(f"[Blackwing PC Bridge] Starting outbound bridge from {host} -> {STATION_URL}")
+    print(f"[Blackwing PC Bridge v{BRIDGE_VERSION}] Starting outbound bridge from {host} -> {STATION_URL}")
     while True:
         try:
             api_request("POST", "/api/command-center/pc/telemetry", {
@@ -1557,14 +1924,32 @@ def main():
                 "bridgeVersion": BRIDGE_VERSION,
                 "platform": platform.platform(),
                 "hardware": collect_hardware(),
+                "buildLogs": tail_compiler_logs(),
             })
+            api_request("POST", "/api/command-center/pc/game-status", probe_kronus_and_bo7())
             pending = api_request("GET", "/api/command-center/pc/commands/pending").get("commands", [])
             for cmd in pending:
-                key = cmd.get("commandKey")
+                key = cmd.get("commandKey", "")
+                api_request("POST", "/api/command-center/pc/commands/ack", {
+                    "commandId": cmd["id"],
+                    "bridgeHost": host,
+                    "note": f"PC Bridge {host} acknowledged and started {key}",
+                })
+                builtin_code, builtin_out, builtin_err = execute_builtin_command(key)
+                if builtin_code is not None:
+                    api_request("POST", "/api/command-center/pc/commands/result", {
+                        "commandId": cmd["id"],
+                        "bridgeHost": host,
+                        "exitCode": builtin_code,
+                        "output": builtin_out,
+                        "error": builtin_err,
+                    })
+                    continue
                 argv = ALLOWED_COMMANDS.get(key)
                 if not argv:
                     api_request("POST", "/api/command-center/pc/commands/result", {
                         "commandId": cmd["id"],
+                        "bridgeHost": host,
                         "exitCode": 126,
                         "output": "",
                         "error": f"Blocked non-allowlisted command key: {key}",
@@ -1573,13 +1958,14 @@ def main():
                 proc = subprocess.run(argv, capture_output=True, text=True, timeout=60, shell=False)
                 api_request("POST", "/api/command-center/pc/commands/result", {
                     "commandId": cmd["id"],
+                    "bridgeHost": host,
                     "exitCode": proc.returncode,
                     "output": (proc.stdout or "")[-10000:],
                     "error": (proc.stderr or "")[-2000:] if proc.returncode != 0 else None,
                 })
         except Exception as exc:
             print(f"[Blackwing PC Bridge] Sync error: {exc}", file=sys.stderr)
-        time.sleep(15)
+        time.sleep(10)
 
 
 if __name__ == "__main__":
@@ -1806,6 +2192,50 @@ if __name__ == "__main__":
     return this.state.maps.find((m) => m.id === mapId) || null;
   }
 
+  public registerDiscoveredMap(input: {
+    id: string;
+    name: string;
+    mode: MapMode;
+    sourceGame: string;
+    converterGameId: MapReadinessRecord['converterGameId'];
+    nativeCompilerTarget: string;
+    exactBlockers: string[];
+  }): MapReadinessRecord {
+    const existing = this.getMapById(input.id);
+    if (existing) return existing;
+    const ts = nowIso();
+    const subsystems = buildInitialSubsystems({
+      geometry: { status: 'not_started', progress: 0, note: 'Auto-discovered map awaiting initial geometry parse.' },
+      textures: { status: 'not_started', progress: 0, note: 'Awaiting material & texture conversion.' },
+      collision: { status: 'not_started', progress: 0, note: 'Awaiting collision mesh generation.' },
+      navigation: { status: 'not_started', progress: 0, note: 'Awaiting navigation mesh build.' },
+      scripts: { status: 'not_started', progress: 0, note: 'Awaiting gameplay scripts & objectives.' },
+      weapons: { status: 'not_started', progress: 0, note: 'Awaiting weapon tables & character rigs.' },
+      characters: { status: 'not_started', progress: 0, note: 'Awaiting AI entity bindings.' },
+      performance: { status: 'not_started', progress: 0, note: 'Offline only — live FPS/memory unmeasured.' },
+    });
+    const record: MapReadinessRecord = {
+      id: input.id,
+      name: input.name,
+      mode: input.mode,
+      sourceGame: input.sourceGame,
+      converterGameId: input.converterGameId,
+      nativeCompilerTarget: input.nativeCompilerTarget,
+      subsystems,
+      exactBlockers: input.exactBlockers.map((b) => b.trim()).filter(Boolean),
+      offlineReadinessPct: computeOfflineReadinessPct(subsystems),
+      liveGameplayStatus: computeLiveGameplayStatus(subsystems),
+      liveGameplayNotes:
+        'Auto-discovered map. Offline converter/compiler checks only — live BO7 gameplay verification requires explicit Owner evidence.',
+      lastConverterRunAt: null,
+      lastSyncedReportId: null,
+      updatedAt: ts,
+    };
+    this.state.maps.push(record);
+    this.save();
+    return record;
+  }
+
   public updateMapSubsystem(input: {
     mapId: string;
     subsystem: MapSubsystemKey;
@@ -1859,12 +2289,72 @@ if __name__ == "__main__":
   }
 
   // ==========================================================================
-  // ENGINE 5: CONSOLIDATED OWNER APPROVAL CENTER
+  // ENGINE 5: CONSOLIDATED OWNER APPROVAL CENTER (7-DAY LEASE + PC AUTH SYNC)
   // ==========================================================================
   public getApprovalCenterSnapshot() {
     this.expireStaleLeaseIfNeeded();
+    const lease = this.state.scopedAutoApproval;
+    const nowMs = Date.now();
+    const expMs = lease.expiresAt ? Date.parse(lease.expiresAt) : NaN;
+    const active = Boolean(lease.enabled && Number.isFinite(expMs) && expMs > nowMs);
+    const remainingMs = active ? Math.max(0, expMs - nowMs) : 0;
+    const remainingHours = Number((remainingMs / 3_600_000).toFixed(1));
+    const remainingDays = Number((remainingMs / 86_400_000).toFixed(2));
+    const expiringSoon = active && remainingMs <= 24 * 3_600_000;
+    const expired = !active && Boolean(lease.expiresAt) && Number.isFinite(expMs) && expMs <= nowMs;
+    const reminderLevel: 'ok' | 'expiring_soon' | 'expired' | 'inactive' = active
+      ? expiringSoon
+        ? 'expiring_soon'
+        : 'ok'
+      : expired
+        ? 'expired'
+        : 'inactive';
+    const reminderMessage =
+      reminderLevel === 'expiring_soon'
+        ? `7-day offline authorization expires in ${remainingHours}h — renew now to keep autonomous offline development running.`
+        : reminderLevel === 'expired'
+          ? '7-day offline authorization expired — renew in Owner Approval Center to resume automatic offline approvals.'
+          : reminderLevel === 'ok'
+            ? `Active offline authorization (${remainingDays} days / ${remainingHours}h remaining).`
+            : 'Offline routine auto-approval is currently inactive. Grant a 7-day lease to cover eligible routine offline work.';
+
+    const pcAuthGateManifest = {
+      schemaVersion: 'blackwing-pc-auth-gate/v2',
+      syncVersion: lease.pcAuthGateSync.syncVersion,
+      leaseHash: lease.pcAuthGateSync.leaseHash,
+      active,
+      expiresAt: lease.expiresAt,
+      allowedOfflineScopes: active ? lease.allowedOfflineScopes : [],
+      allowedMapIds: active ? lease.allowedMapIds : [],
+      allowedAgentIds: active ? lease.allowedAgentIds.filter((a) => a !== 'local-ollama') : [],
+      ollamaExcluded: true,
+      explicitOwnerRequiredCategories: [...EXPLICIT_APPROVAL_ONLY_CATEGORIES],
+      independentSecurityReviewRequired: true,
+      rule001ZeroStockEdits: true,
+      syncedToPcBridge: lease.pcAuthGateSync.syncedToPcBridge,
+      lastPcAckAt: lease.pcAuthGateSync.lastPcAckAt,
+      lastPcHost: lease.pcAuthGateSync.lastPcHost,
+    };
+
     return {
-      scopedAutoApproval: this.state.scopedAutoApproval,
+      scopedAutoApproval: lease,
+      leaseCountdown: {
+        active,
+        expiresAt: lease.expiresAt,
+        remainingMs,
+        remainingHours,
+        remainingDays,
+        renewalReminderActive: reminderLevel === 'expiring_soon' || reminderLevel === 'expired',
+        reminderLevel,
+        reminderMessage,
+      },
+      pcAuthGateManifest,
+      securityReviewPolicy: {
+        independentSecurityReviewRequired: true,
+        selfReviewBlocked: true,
+        ollamaExcluded: true,
+        separateApprovalRequiredFor: [...EXPLICIT_APPROVAL_ONLY_CATEGORIES],
+      },
       pendingCount: this.state.approvals.filter((a) => a.status === 'pending').length,
       approvals: this.state.approvals,
       auditLog: this.state.authorizationAudit.slice(0, 80),
@@ -1876,6 +2366,17 @@ if __name__ == "__main__":
     const lease = this.state.scopedAutoApproval;
     if (lease.enabled && lease.expiresAt && new Date(lease.expiresAt).getTime() <= Date.now()) {
       lease.enabled = false;
+      lease.pcAuthGateSync.syncVersion += 1;
+      lease.pcAuthGateSync.leaseHash = computeLeaseHash({
+        enabled: false,
+        allowedOfflineScopes: lease.allowedOfflineScopes,
+        allowedMapIds: lease.allowedMapIds,
+        allowedAgentIds: lease.allowedAgentIds,
+        expiresAt: lease.expiresAt,
+        syncVersion: lease.pcAuthGateSync.syncVersion,
+      });
+      lease.pcAuthGateSync.syncedToPcBridge = false;
+      lease.pcAuthGateSync.requiresPcSync = true;
       this.pushAudit('system-lease-timer', 'lease_updated', 'scoped-auto-approval', 'Time-limited offline auto-approval lease expired automatically.');
       this.save();
     }
@@ -1884,45 +2385,156 @@ if __name__ == "__main__":
   public updateScopedAutoApprovalLease(input: {
     enabled: boolean;
     allowedOfflineScopes?: string[];
+    allowedMapIds?: string[];
+    allowedAgentIds?: string[];
     durationMinutes?: number;
+    durationDays?: number;
     maxTasksPerLease?: number;
     actor: string;
+    isRenewal?: boolean;
   }): ScopedAutoApprovalLease {
     const lease = this.state.scopedAutoApproval;
-    const durationMin = Math.max(5, Math.min(720, input.durationMinutes || 60));
+    // Supports from 5 minutes up to 7 days (10,080 minutes)
+    const requestedMinutes =
+      typeof input.durationDays === 'number' && input.durationDays > 0
+        ? Math.round(input.durationDays * 1440)
+        : input.durationMinutes || 10_080;
+    const durationMin = Math.max(5, Math.min(10_080, requestedMinutes));
     lease.enabled = Boolean(input.enabled);
+    lease.durationDays = Number((durationMin / 1440).toFixed(2));
+
     if (Array.isArray(input.allowedOfflineScopes)) {
-      // Strictly strip any privileged/live/public/spending scope strings
+      // Strictly strip any security/install/live/destructive/public/spending scope strings
       const safeScopes = input.allowedOfflineScopes
         .map((s) => s.trim().toLowerCase())
         .filter(
           (s) =>
             s.length > 0 &&
-            !/install|live_launch|privileged|public_deploy|spend|billing|paid/i.test(s)
+            !/security_clearance|install|live_launch|destructive|privileged|public_deploy|spend|billing|paid/i.test(s)
         );
       lease.allowedOfflineScopes = safeScopes.length > 0 ? safeScopes : ['offline_validation'];
     }
+    if (Array.isArray(input.allowedMapIds)) {
+      const safeMaps = input.allowedMapIds.map((m) => m.trim()).filter(Boolean).slice(0, 40);
+      if (safeMaps.length > 0) lease.allowedMapIds = safeMaps;
+    }
+    if (Array.isArray(input.allowedAgentIds)) {
+      // Strictly exclude Ollama from approved agent scopes
+      const safeAgents = input.allowedAgentIds
+        .map((a) => a.trim())
+        .filter((a) => a.length > 0 && a.toLowerCase() !== 'local-ollama' && !/ollama/i.test(a))
+        .slice(0, 60);
+      if (safeAgents.length > 0) lease.allowedAgentIds = safeAgents;
+    }
+
     lease.explicitlyExcludedCategories = [...EXPLICIT_APPROVAL_ONLY_CATEGORIES];
-    lease.maxTasksPerLease = Math.max(1, Math.min(100, input.maxTasksPerLease || lease.maxTasksPerLease || 10));
+    lease.maxTasksPerLease = Math.max(1, Math.min(500, input.maxTasksPerLease || lease.maxTasksPerLease || 100));
+    const ts = nowIso();
     if (lease.enabled) {
       lease.grantedBy = input.actor;
-      lease.grantedAt = nowIso();
+      lease.grantedAt = lease.grantedAt || ts;
       lease.expiresAt = new Date(Date.now() + durationMin * 60_000).toISOString();
       lease.tasksApprovedInLease = 0;
+      lease.revokedAt = null;
+      lease.revokedBy = null;
+      if (input.isRenewal) {
+        lease.renewalCount = (lease.renewalCount || 0) + 1;
+        lease.lastRenewedAt = ts;
+      }
     } else {
       lease.expiresAt = null;
+      lease.revokedAt = ts;
+      lease.revokedBy = input.actor;
     }
+
+    const nextSyncVersion = (lease.pcAuthGateSync?.syncVersion ?? 0) + 1;
+    lease.pcAuthGateSync = {
+      syncVersion: nextSyncVersion,
+      leaseHash: computeLeaseHash({
+        enabled: lease.enabled,
+        allowedOfflineScopes: lease.allowedOfflineScopes,
+        allowedMapIds: lease.allowedMapIds,
+        allowedAgentIds: lease.allowedAgentIds,
+        expiresAt: lease.expiresAt,
+        syncVersion: nextSyncVersion,
+      }),
+      syncedAt: ts,
+      syncedToPcBridge: false,
+      lastPcAckAt: lease.pcAuthGateSync?.lastPcAckAt ?? null,
+      lastPcHost: lease.pcAuthGateSync?.lastPcHost ?? null,
+      requiresPcSync: true,
+    };
 
     this.pushAudit(
       input.actor,
-      'lease_updated',
+      !lease.enabled ? 'lease_revoked' : input.isRenewal ? 'lease_renewed_7d' : 'lease_updated',
       'scoped-auto-approval',
       lease.enabled
-        ? `Enabled narrowly scoped offline auto-approval (${lease.allowedOfflineScopes.join(', ')}) for ${durationMin} min (max ${lease.maxTasksPerLease} tasks). Privileged/live/public actions remain locked.`
-        : 'Disabled offline scoped auto-approval lease.'
+        ? `${input.isRenewal ? 'Renewed' : 'Granted'} offline authorization lease (${lease.durationDays}d / ${durationMin}m, maps: ${lease.allowedMapIds.join(', ')}, max ${lease.maxTasksPerLease} tasks). Security clearance, installations, live launches & destructive operations remain strictly separate.`
+        : 'Revoked offline scoped auto-approval lease immediately and queued PC authorization gate sync.'
     );
     this.save();
     return lease;
+  }
+
+  public renewSevenDayOfflineLease(input: {
+    actor: string;
+    allowedMapIds?: string[];
+    allowedAgentIds?: string[];
+    allowedOfflineScopes?: string[];
+    maxTasksPerLease?: number;
+  }): ScopedAutoApprovalLease {
+    return this.updateScopedAutoApprovalLease({
+      enabled: true,
+      durationDays: 7,
+      allowedMapIds: input.allowedMapIds,
+      allowedAgentIds: input.allowedAgentIds,
+      allowedOfflineScopes: input.allowedOfflineScopes,
+      maxTasksPerLease: input.maxTasksPerLease ?? 200,
+      actor: input.actor,
+      isRenewal: true,
+    });
+  }
+
+  public revokeOfflineLease(input: { actor: string; reason?: string }): ScopedAutoApprovalLease {
+    const lease = this.updateScopedAutoApprovalLease({
+      enabled: false,
+      actor: input.actor,
+    });
+    if (input.reason?.trim()) {
+      this.pushAudit(
+        input.actor,
+        'lease_revoked',
+        'scoped-auto-approval',
+        `Immediate lease revocation reason: ${input.reason.trim().slice(0, 240)}`,
+      );
+      this.save();
+    }
+    return lease;
+  }
+
+  public acknowledgePcAuthGateSync(input: {
+    bridgeHost: string;
+    leaseHash: string;
+    syncVersion?: number;
+  }): { ok: boolean; matched: boolean; syncState: PcAuthGateSyncState } {
+    const lease = this.state.scopedAutoApproval;
+    const matched = lease.pcAuthGateSync.leaseHash === input.leaseHash;
+    const ts = nowIso();
+    if (matched) {
+      lease.pcAuthGateSync.syncedToPcBridge = true;
+      lease.pcAuthGateSync.requiresPcSync = false;
+      lease.pcAuthGateSync.lastPcAckAt = ts;
+      lease.pcAuthGateSync.lastPcHost = input.bridgeHost.trim().slice(0, 80);
+      this.pushAudit(
+        `pc-bridge(${lease.pcAuthGateSync.lastPcHost})`,
+        'pc_auth_gate_synced',
+        `sync-v${lease.pcAuthGateSync.syncVersion}`,
+        `Windows PC authorization gate synchronized with lease hash ${lease.pcAuthGateSync.leaseHash}.`,
+      );
+      this.save();
+    }
+    return { ok: true, matched, syncState: lease.pcAuthGateSync };
   }
 
   public createApprovalRequest(input: {
@@ -1933,12 +2545,37 @@ if __name__ == "__main__":
     permits: string[];
     forbids?: string[];
     offlineScopeTag?: string;
+    mapId?: string;
     expiresInMinutes?: number;
   }): ApprovalRequestRecord {
     this.expireStaleLeaseIfNeeded();
+    const normalizedTitle = input.title.trim().toLowerCase().replace(/\s+/g, ' ');
+    const existingActive = this.state.approvals.find(
+      (a) =>
+        a.category === input.category &&
+        a.title.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedTitle &&
+        (a.status === 'pending' || a.status === 'approved' || a.status === 'auto_approved_scoped') &&
+        (!a.expiresAt || new Date(a.expiresAt).getTime() > Date.now()),
+    );
+    if (existingActive) {
+      return existingActive;
+    }
+
     const requiresExplicit = EXPLICIT_APPROVAL_ONLY_CATEGORIES.includes(input.category);
     const ts = nowIso();
     const lease = this.state.scopedAutoApproval;
+
+    const mapScopeAllowed =
+      !input.mapId ||
+      lease.allowedMapIds.includes('all_eligible_offline_maps') ||
+      lease.allowedMapIds.includes(input.mapId.trim());
+    const requesterLow = input.requestedBy.trim().toLowerCase();
+    const isOllama = requesterLow === 'local-ollama' || /ollama/i.test(requesterLow);
+    const agentScopeAllowed =
+      !isOllama &&
+      (lease.allowedAgentIds.includes('all_authorized_codex_1_to_30') ||
+        lease.allowedAgentIds.includes(input.requestedBy.trim()) ||
+        input.requestedBy.includes('@'));
 
     const canAutoApprove =
       !requiresExplicit &&
@@ -1946,7 +2583,9 @@ if __name__ == "__main__":
       lease.enabled &&
       lease.tasksApprovedInLease < lease.maxTasksPerLease &&
       (!lease.expiresAt || new Date(lease.expiresAt).getTime() > Date.now()) &&
-      Boolean(input.offlineScopeTag && lease.allowedOfflineScopes.includes(input.offlineScopeTag.toLowerCase()));
+      Boolean(input.offlineScopeTag && lease.allowedOfflineScopes.includes(input.offlineScopeTag.toLowerCase())) &&
+      mapScopeAllowed &&
+      agentScopeAllowed;
 
     const record: ApprovalRequestRecord = {
       id: makeId('appr'),
@@ -1959,10 +2598,10 @@ if __name__ == "__main__":
         input.forbids && input.forbids.length > 0
           ? input.forbids.map((f) => f.trim()).filter(Boolean)
           : [
-              'No public deployments',
-              'No paid API spending',
-              'No live game launches without explicit owner action',
-              'No system-level installations',
+              'No security clearance bypasses (independent review mandatory)',
+              'No system-level installations without explicit owner approval',
+              'No live game launches without explicit owner approval',
+              'No destructive operations, public deployments, or paid API spending',
             ],
       requiresExplicitOwnerApproval: requiresExplicit,
       status: canAutoApprove ? 'auto_approved_scoped' : 'pending',
@@ -2020,6 +2659,63 @@ if __name__ == "__main__":
     );
     this.save();
     return req;
+  }
+
+  /**
+   * Safe batch approval/denial ONLY for non-security-sensitive routine offline tasks.
+   * Security-sensitive categories (installation, live_launch, privileged_change, public_deployment,
+   * spending_request) are ALWAYS skipped and require individual explicit Owner decision.
+   */
+  public batchDecideRoutineApprovals(input: {
+    approvalIds?: string[];
+    decision: 'approved' | 'denied';
+    actor: string;
+    note?: string;
+  }): {
+    decidedIds: string[];
+    skippedSecuritySensitive: Array<{ id: string; title: string; category: ApprovalCategory; reason: string }>;
+  } {
+    const targetIds = Array.isArray(input.approvalIds) && input.approvalIds.length > 0
+      ? new Set(input.approvalIds)
+      : null;
+    const decidedIds: string[] = [];
+    const skippedSecuritySensitive: Array<{ id: string; title: string; category: ApprovalCategory; reason: string }> = [];
+    const ts = nowIso();
+
+    for (const req of this.state.approvals) {
+      if (req.status !== 'pending') continue;
+      if (targetIds && !targetIds.has(req.id)) continue;
+
+      if (req.requiresExplicitOwnerApproval || EXPLICIT_APPROVAL_ONLY_CATEGORIES.includes(req.category)) {
+        skippedSecuritySensitive.push({
+          id: req.id,
+          title: req.title,
+          category: req.category,
+          reason: `Security-sensitive category [${req.category}] cannot be batch-approved; review individually.`,
+        });
+        continue;
+      }
+
+      req.status = input.decision;
+      req.decidedAt = ts;
+      req.decidedBy = input.actor;
+      req.decisionNote =
+        (input.note || '').trim() ||
+        `Batch ${input.decision} as non-security-sensitive routine task by ${input.actor}.`;
+      decidedIds.push(req.id);
+    }
+
+    if (decidedIds.length > 0) {
+      this.pushAudit(
+        input.actor,
+        input.decision === 'approved' ? 'owner_approved' : 'owner_denied',
+        `batch-${decidedIds.length}`,
+        `Safe batch ${input.decision} ${decidedIds.length} routine offline request(s); skipped ${skippedSecuritySensitive.length} security-sensitive request(s).`,
+      );
+      this.save();
+    }
+
+    return { decidedIds, skippedSecuritySensitive };
   }
 
   public revokeAllOnEmergencyStop(actor: string, reason: string): { revokedPendingCount: number } {

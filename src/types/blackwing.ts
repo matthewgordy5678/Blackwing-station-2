@@ -17,15 +17,23 @@ export type WorkspaceView =
   | 'kronos';
 
 export type DepartmentId =
+  | 'feed'
+  | 'chats'
+  | 'agents'
+  | 'games'
+  | 'profile'
   | 'home'
+  | 'ready_to_play'
   | 'playtest'
   | 'maps'
   | 'weapons'
   | 'characters'
   | 'extinction'
+  | 'operations'
   | 'compiler'
   | 'performance'
   | 'ai'
+  | 'research'
   | 'doctor'
   | 'remote'
   | 'downloads'

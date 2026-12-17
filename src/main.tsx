@@ -43,6 +43,40 @@ class Station2ErrorBoundary extends React.Component<
   }
 }
 
+// Manage service workers cleanly: unregister stale dev SWs in development,
+// and auto-refresh active tabs when a newer deployed production SW activates.
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  if (import.meta.env.DEV) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => {
+          for (const reg of regs) {
+            void reg.unregister().catch(() => {});
+          }
+        })
+        .catch(() => {});
+    });
+  } else {
+    let reloadedForSwUpdate = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloadedForSwUpdate) return;
+      reloadedForSwUpdate = true;
+      window.location.reload();
+    });
+    window.addEventListener('load', () => {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => {
+          for (const reg of regs) {
+            void reg.update().catch(() => {});
+          }
+        })
+        .catch(() => {});
+    });
+  }
+}
+
 createRoot(document.getElementById('root')!).render(
   <Station2ErrorBoundary>
     <App />

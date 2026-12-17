@@ -35,35 +35,65 @@ export const DownloadsCenterView: React.FC<DownloadsCenterViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Direct Phone App Install & Shareable Link Card */}
-      <section className="rounded-xl border border-red-500/35 bg-[var(--bw-surface)] p-5 space-y-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Direct Phone App Install, Free Android APK Builder & Shareable Link Card */}
+      <section className="rounded-xl border border-red-500/35 bg-[var(--bw-surface)] p-5 space-y-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="font-display text-base font-bold text-[var(--bw-text)] flex items-center gap-2">
               <Smartphone className="h-5 w-5 text-red-500" />
-              Install Blackwing Hub on Your Phone (Android APK-Style App &amp; iPhone)
+              Android APK App &amp; iPhone App ($0 Free Build — Same Live Hub)
             </h2>
             <p className="mt-1 text-xs text-[var(--bw-muted)]">
-              Open this link on your phone in Chrome (Android) or Safari (iPhone) and tap <strong>Install App</strong> / <strong>Add to Home Screen</strong> to launch Blackwing full-screen with its own home screen icon and offline cache.
+              Install immediately on Android/iPhone as a full-screen PWA, or download the complete free Android Studio / GitHub Actions APK project pre-configured for this exact Blackwing Station 2 URL and Google/Firebase Owner sign-in.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <a
+              href="/api/mobile/android-apk-project.zip"
+              download="blackwing-station2-android-apk-project.zip"
+              className="inline-flex items-center gap-1.5 rounded-md bg-red-600 hover:bg-red-500 px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download Free Android APK Project (.zip)
+            </a>
             <PWAInstallButton showAlways />
             <button
               type="button"
               onClick={copyPhoneLink}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-3 py-1.5 text-xs font-semibold text-[var(--bw-text)] hover:bg-[var(--bw-surface-hover)]"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-3 py-2 text-xs font-semibold text-[var(--bw-text)] hover:bg-[var(--bw-surface-hover)] whitespace-nowrap"
             >
               {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
               {copiedLink ? 'Phone Link Copied' : 'Copy Phone Link'}
             </button>
           </div>
         </div>
-        <div className="rounded-lg border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+
+        <div className="rounded-lg border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <code className="font-mono text-sky-700 dark:text-sky-300 break-all">{phoneAppUrl}</code>
-          <span className="text-[11px] text-[var(--bw-muted)]">
-            Want a sideloadable <code className="font-mono">.apk</code> file? Wrap this same URL with Google Bubblewrap or PWABuilder (TWA).
+          <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
+            $0 Cost • Shared Auth &amp; Live Data • Zero Paid Memberships
           </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 text-xs">
+          <div className="rounded-lg border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] p-3 space-y-1">
+            <div className="font-semibold text-[var(--bw-text)]">Option 1: Free Cloud APK (GitHub Actions)</div>
+            <p className="text-[var(--bw-muted)] leading-relaxed">
+              Unzip <code className="font-mono">blackwing-station2-android-apk-project.zip</code> into any free GitHub repo and run the included <strong>Build Blackwing Station 2 APK</strong> workflow to download a signed <code className="font-mono">.apk</code> for $0.
+            </p>
+          </div>
+          <div className="rounded-lg border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] p-3 space-y-1">
+            <div className="font-semibold text-[var(--bw-text)]">Option 2: Build APK on Your Windows PC</div>
+            <p className="text-[var(--bw-muted)] leading-relaxed">
+              Unzip the project and double-click <code className="font-mono">build_blackwing_apk.bat</code> (uses free Android Studio / Gradle). Copy the generated <code className="font-mono">app-debug.apk</code> to your Android phone and tap Install.
+            </p>
+          </div>
+          <div className="rounded-lg border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] p-3 space-y-1">
+            <div className="font-semibold text-[var(--bw-text)]">Option 3: Instant iPhone &amp; Android Install</div>
+            <p className="text-[var(--bw-muted)] leading-relaxed">
+              Open the URL above in Safari (iPhone → Share → <strong>Add to Home Screen</strong>) or Chrome (Android → <strong>Install App</strong>). Works immediately with push-ready live sync and the Update button.
+            </p>
+          </div>
         </div>
       </section>
 

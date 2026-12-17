@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { getStation2AuthHeaders } from '../services/station2Session';
 import { persistAiMeshMessageToFirestore } from '../services/firestorePersistence';
+import { WorkforceRecoveryPanel } from './WorkforceRecoveryPanel';
 
 type AiAgentCategory = 'cloud' | 'local' | 'coding_agent' | 'blackwing' | 'custom';
 type AiAgentProtocol =
@@ -271,7 +272,6 @@ const CORE_CHAIN_PRESET = [
   'agent-claude-code',
   'bw-anti',
   'agent-kilo',
-  'local-ollama',
 ];
 
 const FULL_COLLECTIVE_PRESET = [
@@ -280,7 +280,7 @@ const FULL_COLLECTIVE_PRESET = [
   'agent-claude-code',
   'bw-anti',
   'agent-kilo',
-  'local-ollama',
+  'cloud-openai',
   'cloud-gemini-free',
 ];
 
@@ -291,7 +291,6 @@ const CAPABILITY_OPTIONS = [
   { id: 'compatibility', label: 'Compatibility & Regression' },
   { id: 'fastfile_binary', label: 'BO7 FastFile Binary (Anti)' },
   { id: 'workspace_automation', label: 'Workspace Automation (Kilo)' },
-  { id: 'local_inference', label: 'Local PC Model Inference (Ollama)' },
   { id: 'map_editor', label: 'Zombies Map & Engine Dev' },
 ];
 
@@ -751,7 +750,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
       if (customProtocol === 'openai-compatible' || customProtocol === 'anthropic' || customProtocol === 'cohere') {
         payload.apiBaseUrl = customApiBaseUrl.trim();
         if (customEnvKeyName.trim()) payload.envKeyName = customEnvKeyName.trim().toUpperCase();
-      } else if (customProtocol === 'ollama' || customProtocol === 'local-openai') {
+      } else if (customProtocol === 'local-openai') {
         payload.localPort = Number(customLocalPort);
       }
 
@@ -1013,6 +1012,9 @@ export const UniversalAiMeshPanel: React.FC = () => {
           ))}
         </div>
       )}
+
+      {/* Coordinator Failover (Muse -> Kilo -> Iceman) & Codex 1-30 Workforce Recovery */}
+      <WorkforceRecoveryPanel />
 
       {/* Header Command Strip */}
       <div className="rounded-xl border border-[#1E283A] bg-[#101726] p-4 sm:p-5">
@@ -1637,7 +1639,6 @@ export const UniversalAiMeshPanel: React.FC = () => {
                     <option value="openai-compatible">Cloud OpenAI-Compatible HTTPS API</option>
                     <option value="anthropic">Cloud Anthropic Messages HTTPS API</option>
                     <option value="cohere">Cloud Cohere HTTPS API</option>
-                    <option value="ollama">Local PC Ollama (127.0.0.1)</option>
                     <option value="local-openai">Local PC OpenAI-Compatible (127.0.0.1)</option>
                     <option value="bridge-poller">Autonomous Inbox Poller / CLI Agent</option>
                   </select>
@@ -1687,7 +1688,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
                   </>
                 )}
 
-                {(customProtocol === 'ollama' || customProtocol === 'local-openai') && (
+                {customProtocol === 'local-openai' && (
                   <div>
                     <label className="block text-[11px] text-slate-300 mb-1">Local PC Port (127.0.0.1)</label>
                     <input

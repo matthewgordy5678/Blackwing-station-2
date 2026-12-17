@@ -21,6 +21,7 @@ import {
   type ToolDoctorEntry,
   type ToolHealthStatus,
 } from '../../compiler_tools/toolDoctorEngine';
+import { station2Fetch } from '../services/station2Session';
 import {
   COD_GAME_PROFILES,
   getGamesByFranchise,
@@ -31,6 +32,7 @@ import {
   type LiveInGameToolBundle,
   type LiveToolModuleId,
 } from '../../compiler_tools/liveInGameTools';
+import { ProductionEngineeringWorkspace } from './ProductionEngineeringWorkspace';
 
 interface ToolDoctorCenterViewProps {
   onOpenConverterForGame?: (gameId: string, mapId?: string) => void;
@@ -48,7 +50,7 @@ const AGENTS_LIST = ['Google', 'Anti', 'Codex', 'DeepSeek', 'Muse', 'Game Dev', 
 export const ToolDoctorCenterView: React.FC<ToolDoctorCenterViewProps> = ({
   onOpenConverterForGame,
 }) => {
-  const [workspaceTab, setWorkspaceTab] = useState<'health' | 'live-suite' | 'matrix'>('health');
+  const [workspaceTab, setWorkspaceTab] = useState<'health' | 'engineering' | 'live-suite' | 'matrix'>('engineering');
   const [tools, setTools] = useState<ToolDoctorEntry[]>(INITIAL_TOOL_DOCTOR_ENTRIES);
   const [statusFilter, setStatusFilter] = useState<'ALL' | ToolHealthStatus>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
@@ -72,11 +74,102 @@ export const ToolDoctorCenterView: React.FC<ToolDoctorCenterViewProps> = ({
   const [matrixFilter, setMatrixFilter] = useState<'all' | 'cod' | 'halo' | 'shooter'>('all');
   const [matrixSearch, setMatrixSearch] = useState('');
 
+  const [pcHw, setPcHw] = useState<{
+    connected: boolean;
+    bridgeHost: string | null;
+    hardware: {
+      ramUsedGb: number;
+      ramTotalGb: number;
+      gpuName: string | null;
+      gpuPercent: number | null;
+      vramUsedGb: number | null;
+      vramTotalGb: number | null;
+      disks: Array<{ mount: string; usedGb: number; totalGb: number; freeGb: number }>;
+    } | null;
+  } | null>(null);
+  const [openBlockers, setOpenBlockers] = useState<
+    Array<{ id: string; title: string; priority: string; status: string; ownerTeam: string; notes?: string }>
+  >([]);
+  const [blockerDiagData, setBlockerDiagData] = useState<{
+    livePcConnected: boolean;
+    livePcBuildLogsCount: number;
+    blockers: Array<{
+      rank: number;
+      id: string;
+      title: string;
+      stage: string;
+      rootCause: string;
+      assignedAgentId: string;
+      nextActionableStep: string;
+      acceptanceCriteria: string[];
+      classification: string;
+      diagnosisCount: number;
+      latestDiagnosis: {
+        id: string;
+        diagnosedAt: string;
+        firstFailingStageLabel: string;
+        matchedSignature: string;
+        nextEvidenceBasedTest: string;
+      } | null;
+    }>;
+  } | null>(null);
+  const [solverAudit, setSolverAudit] = useState<{
+    allChecksPassed: boolean;
+    artifactCount: number;
+    honestyVerdict: string;
+    checks: Array<{ id: string; title: string; passed: boolean; detail: string }>;
+  } | null>(null);
+  const [logInput, setLogInput] = useState('');
+  const [diagBusy, setDiagBusy] = useState(false);
+  const [diagError, setDiagError] = useState<string | null>(null);
+  const [latestDiagResult, setLatestDiagResult] = useState<{
+    firstFailingStageLabel: string;
+    matchedBlockerRank: number;
+    matchedBlockerTitle: string;
+    matchedSignature: string;
+    matchedExcerpt: string;
+    rootCause: string;
+    nextEvidenceBasedTest: string;
+    recommendedAgentId: string;
+    honestyNotice: string;
+  } | null>(null);
+  const [showAll12Blockers, setShowAll12Blockers] = useState(false);
+
+  const loadBlockerDiagnostics = () => {
+    fetch('/api/blockers/diagnostics', { headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: (typeof blockerDiagData & { ok?: boolean }) | null) => {
+        if (data?.ok) setBlockerDiagData(data);
+      })
+      .catch(() => {});
+    fetch('/api/blockers/solve-kit/audit', { headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { ok?: boolean; audit?: typeof solverAudit } | null) => {
+        if (data?.ok && data.audit) setSolverAudit(data.audit);
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
+    loadBlockerDiagnostics();
     fetch('/api/tool-doctor/audit', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { tools?: ToolDoctorEntry[] } | null) => {
         if (data?.tools) setTools(data.tools);
+      })
+      .catch(() => {});
+    fetch('/api/command-center/pc', { headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { pc?: typeof pcHw } | null) => {
+        if (data?.pc) setPcHw(data.pc);
+      })
+      .catch(() => {});
+    fetch('/api/state', { headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { state?: { blockers?: typeof openBlockers } } | null) => {
+        if (data?.state?.blockers) {
+          setOpenBlockers(data.state.blockers.filter((b) => b.status !== 'Verified'));
+        }
       })
       .catch(() => {});
   }, []);
@@ -127,12 +220,12 @@ export const ToolDoctorCenterView: React.FC<ToolDoctorCenterViewProps> = ({
     setBusyId(`${toolId}:${action}`);
     setNotice(null);
     try {
-      const res = await fetch('/api/tool-doctor/action', {
+      const res = await station2Fetch('/api/tool-doctor/action', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ toolId, action }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         tools?: ToolDoctorEntry[];
         message?: string;
         error?: string;
@@ -150,12 +243,43 @@ export const ToolDoctorCenterView: React.FC<ToolDoctorCenterViewProps> = ({
     }
   }
 
+  async function runLogDiagnosis(useLivePcLogs: boolean) {
+    setDiagBusy(true);
+    setDiagError(null);
+    try {
+      const res = await station2Fetch('/api/blockers/diagnose-log', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          useLivePcLogs,
+          logText: useLivePcLogs ? undefined : logInput,
+          mapId: 'bw_independent_original_01',
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        diagnosis?: typeof latestDiagResult;
+      };
+      if (!res.ok || !json.ok || !json.diagnosis) {
+        setDiagError(json.error ?? 'Diagnosis failed. Sign in as Owner/collaborator and supply real compiler or runtime logs.');
+      } else {
+        setLatestDiagResult(json.diagnosis);
+        loadBlockerDiagnostics();
+      }
+    } catch {
+      setDiagError('Could not reach Station 2 backend for Blocker Doctor log diagnosis.');
+    } finally {
+      setDiagBusy(false);
+    }
+  }
+
   async function rebuildLiveBundle(nextGameId: string, nextModules: LiveToolModuleId[], nextHotkey: string) {
     setSelectedGameId(nextGameId);
     setSelectedModules(nextModules);
     setHotkey(nextHotkey);
     try {
-      const res = await fetch('/api/live-tools/generate', {
+      const res = await station2Fetch('/api/live-tools/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -258,6 +382,7 @@ export const ToolDoctorCenterView: React.FC<ToolDoctorCenterViewProps> = ({
           className="flex flex-wrap items-center gap-1.5 border-t border-[var(--bw-border)] pt-4"
         >
           {[
+            { id: 'engineering' as const, label: 'Compiler, Survival & Build Safety (P0/P1/P2)', icon: Terminal },
             { id: 'health' as const, label: `Tool Health & Auto-Repair (${summary.total})`, icon: Wrench },
             { id: 'live-suite' as const, label: 'Combined Live In-Game Suite (All CODs & Shooters)', icon: Gamepad2 },
             { id: 'matrix' as const, label: `Engine & Game Matrix (${COD_GAME_PROFILES.length} Titles)`, icon: Layers },
@@ -292,6 +417,189 @@ export const ToolDoctorCenterView: React.FC<ToolDoctorCenterViewProps> = ({
             {notice}
           </div>
         )}
+      </section>
+
+      {workspaceTab === 'engineering' && <ProductionEngineeringWorkspace />}
+
+      {/* PC Drives, RAM, GPU, VRAM & Open Blockers Diagnostic Strip */}
+      <section className="rounded-xl border border-[var(--bw-border)] bg-[var(--bw-surface)] p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <h3 className="font-display text-sm font-bold text-[var(--bw-text)]">
+            Blocker Doctor — PC Storage Drives, RAM, GPU/VRAM &amp; Active Blockers ({openBlockers.length})
+          </h3>
+          <span className="font-mono text-[11px] text-[var(--bw-muted)]">
+            {pcHw?.connected ? `LIVE PC: ${pcHw.bridgeHost}` : 'PC BRIDGE OFFLINE (Awaiting Live Telemetry)'}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 text-xs">
+          <div className="rounded-lg border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] p-3 space-y-1">
+            <div className="text-[11px] text-[var(--bw-muted)] font-medium">RAM · GPU · VRAM</div>
+            <div className="font-mono font-semibold text-[var(--bw-text)] tabular-nums">
+              RAM: {pcHw?.hardware ? `${pcHw.hardware.ramUsedGb}/${pcHw.hardware.ramTotalGb} GB` : 'Awaiting PC'}
+            </div>
+            <div className="font-mono text-[11px] text-[var(--bw-muted)] tabular-nums">
+              GPU: {pcHw?.hardware?.gpuPercent != null ? `${pcHw.hardware.gpuPercent}%` : '—'} · VRAM:{' '}
+              {pcHw?.hardware?.vramTotalGb != null
+                ? `${pcHw.hardware.vramUsedGb}/${pcHw.hardware.vramTotalGb} GB`
+                : pcHw?.hardware?.gpuName ?? 'Awaiting PC'}
+            </div>
+          </div>
+          <div className="rounded-lg border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] p-3 space-y-1">
+            <div className="text-[11px] text-[var(--bw-muted)] font-medium">All PC Drives Disk Space</div>
+            {pcHw?.hardware?.disks && pcHw.hardware.disks.length > 0 ? (
+              <div className="space-y-0.5 font-mono text-[11px] tabular-nums">
+                {pcHw.hardware.disks.map((d) => (
+                  <div key={d.mount} className="flex justify-between gap-2 text-[var(--bw-text)]">
+                    <span>{d.mount}</span>
+                    <span>{d.freeGb} GB free / {d.totalGb} GB</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-[11px] text-[var(--bw-muted)]">Connect PC Bridge to monitor all local drives (C:, D:, G:).</div>
+            )}
+          </div>
+          <div className="rounded-lg border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] p-3 space-y-1">
+            <div className="text-[11px] text-[var(--bw-muted)] font-medium">Open Project Blockers ({openBlockers.length})</div>
+            {openBlockers.length === 0 ? (
+              <div className="text-emerald-700 dark:text-emerald-400">All tracked blockers verified closed.</div>
+            ) : (
+              <ul className="space-y-1 text-[11px]">
+                {openBlockers.slice(0, 3).map((b) => (
+                  <li key={b.id} className="truncate text-[var(--bw-text)]">
+                    <span className="font-mono text-red-500 mr-1">[{b.priority}]</span>
+                    {b.title} <span className="text-[var(--bw-muted)]">({b.ownerTeam})</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        {/* Real Compiler & Runtime Log Diagnostics + First Failing Stage Analyzer */}
+        <div className="border-t border-[var(--bw-border)] pt-3 space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="text-xs font-bold text-[var(--bw-text)]">
+                Real Compiler / Runtime Log Diagnostics (First-Failing-Stage Analyzer)
+              </div>
+              <div className="text-[11px] text-[var(--bw-muted)]">
+                Paste genuine Kronus/BO7 compiler or crash output, or pull live PC build logs ({blockerDiagData?.livePcBuildLogsCount ?? 0} lines streamed). Never marks a blocker GREEN from a report alone.
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={diagBusy}
+                onClick={() => void runLogDiagnosis(true)}
+                className="rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-3 py-1.5 text-xs font-semibold text-[var(--bw-text)] hover:bg-[var(--bw-surface-hover)] disabled:opacity-50"
+              >
+                {diagBusy ? 'Analyzing...' : `Pull Live PC Build Logs (${blockerDiagData?.livePcBuildLogsCount ?? 0})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAll12Blockers((prev) => !prev)}
+                className="rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-3 py-1.5 text-xs font-medium text-[var(--bw-text)] hover:bg-[var(--bw-surface-hover)]"
+              >
+                {showAll12Blockers ? 'Hide All 12 Blockers' : 'Inspect All 12 Blockers'}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <textarea
+              rows={2}
+              value={logInput}
+              onChange={(e) => setLogInput(e.target.value)}
+              placeholder="Paste real compiler/linker or BO7 crash log (e.g. 0xc0000005 collision: 4 tiles were missing, ENOSPC, missing techset, GSC runtime error)..."
+              aria-label="Compiler or runtime log input"
+              className="flex-1 rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] p-2 font-mono text-xs text-[var(--bw-text)]"
+            />
+            <button
+              type="button"
+              disabled={diagBusy || logInput.trim().length < 4}
+              onClick={() => void runLogDiagnosis(false)}
+              className="rounded-md bg-red-600 hover:bg-red-500 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50 shrink-0 self-start sm:self-stretch"
+            >
+              {diagBusy ? 'Diagnosing...' : 'Diagnose Failing Stage'}
+            </button>
+          </div>
+
+          {diagError && (
+            <div role="alert" className="rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+              {diagError}
+            </div>
+          )}
+
+          {latestDiagResult && (
+            <div className="rounded-lg border border-orange-500/40 bg-orange-500/10 p-3 text-xs space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-[var(--bw-text)]">
+                  First Failing Stage: {latestDiagResult.firstFailingStageLabel} → Blocker #{latestDiagResult.matchedBlockerRank} ({latestDiagResult.matchedBlockerTitle})
+                </strong>
+                <span className="font-mono text-[11px] text-orange-700 dark:text-orange-300">
+                  Assigned: {latestDiagResult.recommendedAgentId}
+                </span>
+              </div>
+              <div className="font-mono text-[11px] text-[var(--bw-muted)]">
+                Signature: {latestDiagResult.matchedSignature} · Excerpt: {latestDiagResult.matchedExcerpt}
+              </div>
+              <div className="text-[var(--bw-text-secondary)]">
+                <strong>Root Cause:</strong> {latestDiagResult.rootCause}
+              </div>
+              <div className="text-[var(--bw-text-secondary)]">
+                <strong>Next Evidence-Based Test:</strong> {latestDiagResult.nextEvidenceBasedTest}
+              </div>
+              <div className="text-[11px] text-amber-700 dark:text-amber-300">{latestDiagResult.honestyNotice}</div>
+            </div>
+          )}
+
+          {solverAudit && (
+            <div className="rounded-lg border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-3 py-2 text-xs flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <strong className={solverAudit.allChecksPassed ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}>
+                  Solver Kit Independent Safety Audit: {solverAudit.allChecksPassed ? 'PASSED' : 'FAILED'} ({solverAudit.checks.filter((c) => c.passed).length}/{solverAudit.checks.length})
+                </strong>
+                <span className="text-[var(--bw-muted)]"> — {solverAudit.honestyVerdict}</span>
+              </div>
+            </div>
+          )}
+
+          {showAll12Blockers && blockerDiagData && (
+            <div className="max-h-72 overflow-auto rounded-lg border border-[var(--bw-border)]">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-[var(--bw-border)] bg-[var(--bw-surface-alt)] text-[11px] text-[var(--bw-muted)]">
+                    <th className="px-3 py-2">#</th>
+                    <th className="px-3 py-2">Blocker &amp; Root Cause</th>
+                    <th className="px-3 py-2">Agent</th>
+                    <th className="px-3 py-2">Next Actionable Step</th>
+                    <th className="px-3 py-2">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--bw-border)]">
+                  {blockerDiagData.blockers.map((b) => (
+                    <tr key={b.id} className="align-top">
+                      <td className="px-3 py-2 font-mono font-bold text-red-500">#{b.rank}</td>
+                      <td className="px-3 py-2">
+                        <div className="font-semibold text-[var(--bw-text)]">{b.title}</div>
+                        <div className="text-[11px] text-[var(--bw-muted)]">{b.rootCause}</div>
+                        {b.latestDiagnosis && (
+                          <div className="mt-1 font-mono text-[10px] text-orange-600 dark:text-orange-300">
+                            Latest Log: {b.latestDiagnosis.matchedSignature}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 font-mono text-[11px] whitespace-nowrap">{b.assignedAgentId}</td>
+                      <td className="px-3 py-2 text-[11px] text-[var(--bw-text-secondary)]">{b.nextActionableStep}</td>
+                      <td className="px-3 py-2 font-mono text-[10px] whitespace-nowrap">{b.classification}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </section>
 
       {/* TAB 1: TOOL HEALTH & AUTO-REPAIR */}

@@ -420,9 +420,16 @@ export function AutonomousCenterView({
     setRunningRegression(true);
     setActionNotice(null);
     try {
-      const res = await fetch('/api/autonomous/regression-test', { method: 'POST' });
-      const data = (await res.json()) as RegressionRunItem;
-      setActionNotice(data.summary);
+      const res = await fetch('/api/autonomous/regression-test', {
+        method: 'POST',
+        headers: getStation2AuthHeaders(),
+      });
+      const data = (await res.json().catch(() => ({}))) as Partial<RegressionRunItem> & { error?: string };
+      if (!res.ok) {
+        setActionNotice(data.error ?? 'Sign in as Owner or allowed Editor to run regression tests.');
+        return;
+      }
+      setActionNotice(data.summary ?? 'Regression test suite completed.');
       await loadOverview();
     } catch {
       setActionNotice('Failed to execute local regression suite.');

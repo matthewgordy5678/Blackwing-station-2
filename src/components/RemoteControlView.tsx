@@ -16,6 +16,7 @@ import { DeploymentHealthPanel } from './DeploymentHealthPanel';
 import { RemotePcCommandCenterPanel } from './RemotePcCommandCenterPanel';
 import { LiveDiagnosticsPanel } from './LiveDiagnosticsPanel';
 import { ChatGptSetupPanel } from './ChatGptSetupPanel';
+import { getStation2AuthHeaders } from '../services/station2Session';
 
 type RemoteControlTab = 'diagnostics' | 'chatgpt' | 'pc' | 'deploy';
 
@@ -76,7 +77,10 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
     setProbing(true);
     setSyncMsg(null);
     try {
-      const res = await fetch('/api/infrastructure/verify', { method: 'POST' });
+      const res = await fetch('/api/infrastructure/verify', {
+        method: 'POST',
+        headers: getStation2AuthHeaders(),
+      });
       if (res.ok) {
         const data = (await res.json()) as InfraConnectivityPayload;
         setInfra(data);
@@ -86,6 +90,9 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
             ? `Live connectivity verified: ${reachableCount}/${data.endpoints.length} endpoint(s) reachable.`
             : 'Connectivity probe completed honestly: no local PC endpoint reachable from this environment (Google Drive fallback stays active, zero secrets exposed).',
         );
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setSyncMsg(err.error || 'Sign in as Owner or allowed Editor to run live connectivity probes.');
       }
     } catch {
       setSyncMsg('Connectivity verification failed to reach Station 2 backend.');

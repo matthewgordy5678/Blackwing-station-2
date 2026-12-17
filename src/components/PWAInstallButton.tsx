@@ -125,8 +125,17 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   <p>3. Blackwing appears in your Android app drawer with full-screen standalone mode.</p>
                 </div>
                 <div className="space-y-1 pt-2 border-t border-[var(--bw-border)]">
-                  <div className="font-semibold text-[var(--bw-text)]">iPhone / iPad (Safari)</div>
-                  <p>Open the link in Safari → tap <strong>Share</strong> → <strong>Add to Home Screen</strong>.</p>
+                  <div className="font-semibold text-[var(--bw-text)]">iPhone / iPad (Safari PWA)</div>
+                  <p>Open the link in Safari → tap <strong>Share</strong> → <strong>Add to Home Screen</strong> → <strong>Add</strong> (uses verified 180×180 PNG icon &amp; standalone mode).</p>
+                </div>
+                <div className="pt-2 border-t border-[var(--bw-border)]">
+                  <a
+                    href="/api/mobile/android-apk-project.zip"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 py-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download Free Android APK Build Kit (.zip)
+                  </a>
                 </div>
               </div>
             )}
