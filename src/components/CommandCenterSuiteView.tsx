@@ -15,7 +15,7 @@ import {
   Terminal,
   Zap,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 import type { DepartmentId } from '../types/blackwing';
 
 type SuiteTab =
@@ -209,7 +209,7 @@ export const CommandCenterSuiteView: React.FC<CommandCenterSuiteViewProps> = ({
 
   const loadOverview = useCallback(async () => {
     try {
-      const res = await fetch('/api/command-center/suite/overview', {
+      const res = await station2Fetch('/api/command-center/suite/overview', {
         headers: { Accept: 'application/json' },
       });
       if (!res.ok) return;
@@ -231,7 +231,7 @@ export const CommandCenterSuiteView: React.FC<CommandCenterSuiteViewProps> = ({
     setNotice(null);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/command-center/suite/one-click-play/launch', {
+      const res = await station2Fetch('/api/command-center/suite/one-click-play/launch', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ mapId }),
@@ -261,7 +261,7 @@ export const CommandCenterSuiteView: React.FC<CommandCenterSuiteViewProps> = ({
     setNotice(null);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/command-center/suite/connection-doctor/run', {
+      const res = await station2Fetch('/api/command-center/suite/connection-doctor/run', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
       });
@@ -290,7 +290,7 @@ export const CommandCenterSuiteView: React.FC<CommandCenterSuiteViewProps> = ({
     setNotice(null);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/command-center/suite/crash-doctor/diagnose', {
+      const res = await station2Fetch('/api/command-center/suite/crash-doctor/diagnose', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -326,7 +326,7 @@ export const CommandCenterSuiteView: React.FC<CommandCenterSuiteViewProps> = ({
     setNotice(null);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/command-center/suite/usage/redistribute', {
+      const res = await station2Fetch('/api/command-center/suite/usage/redistribute', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
       });
@@ -354,7 +354,7 @@ export const CommandCenterSuiteView: React.FC<CommandCenterSuiteViewProps> = ({
   ) {
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/command-center/suite/routine-approvals', {
+      const res = await station2Fetch('/api/command-center/suite/routine-approvals', {
         method: 'PATCH',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ [key]: value }),

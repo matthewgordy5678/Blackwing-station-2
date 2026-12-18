@@ -329,7 +329,7 @@ export const RankedBlockersPriorityBoard: React.FC<RankedBlockersPriorityBoardPr
     setBusyKey('solver-kit');
     setNotice(null);
     try {
-      const res = await fetch('/api/blockers/solve-kit/download?mapId=bw_independent_original_01');
+      const res = await station2Fetch('/api/blockers/solve-kit/download?mapId=bw_independent_original_01');
       if (!res.ok) {
         setNotice({ kind: 'error', text: 'Failed to generate Game Blocker Solver Kit ZIP.' });
         return;

@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Sliders,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 import type { DepartmentId } from '../types/blackwing';
 
 interface AutopilotPermissionsPolicy {
@@ -78,7 +78,7 @@ export const HomeAutopilotHero: React.FC<HomeAutopilotHeroProps> = ({
 
   const loadState = useCallback(async () => {
     try {
-      const res = await fetch('/api/command-center/suite/overview', {
+      const res = await station2Fetch('/api/command-center/suite/overview', {
         headers: { Accept: 'application/json' },
       });
       if (!res.ok) return;
@@ -143,7 +143,7 @@ export const HomeAutopilotHero: React.FC<HomeAutopilotHeroProps> = ({
     setErrorMsg(null);
     setFeedback(null);
     try {
-      const res = await fetch('/api/ai-mesh/recover-inactive', {
+      const res = await station2Fetch('/api/ai-mesh/recover-inactive', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
       });
@@ -183,7 +183,7 @@ export const HomeAutopilotHero: React.FC<HomeAutopilotHeroProps> = ({
   ) {
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/command-center/suite/autopilot-policy', {
+      const res = await station2Fetch('/api/command-center/suite/autopilot-policy', {
         method: 'PATCH',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ [key]: value }),
@@ -202,7 +202,7 @@ export const HomeAutopilotHero: React.FC<HomeAutopilotHeroProps> = ({
   async function handleQuietModePatch(patch: Partial<QuietModeConfig>) {
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/command-center/suite/quiet-mode', {
+      const res = await station2Fetch('/api/command-center/suite/quiet-mode', {
         method: 'PATCH',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(patch),

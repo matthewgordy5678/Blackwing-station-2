@@ -91,7 +91,7 @@ export function NexusIntegrationPanel({ mode }: NexusIntegrationPanelProps) {
 
   const loadBridge = useCallback(async () => {
     try {
-      const res = await fetch('/api/nexus/bridge', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/nexus/bridge', { headers: { Accept: 'application/json' } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { bridge: NexusBridgeSnapshot };
       setBridge(data.bridge);

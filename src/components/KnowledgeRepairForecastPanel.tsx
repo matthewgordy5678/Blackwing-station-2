@@ -140,7 +140,7 @@ export const KnowledgeRepairForecastPanel: React.FC<Props> = ({ mode }) => {
     const params = new URLSearchParams();
     if (kbQuery.trim()) params.set('q', kbQuery.trim());
     if (kbCategory !== 'all') params.set('category', kbCategory);
-    const res = await fetch(`/api/command-center/knowledge?${params.toString()}`);
+    const res = await station2Fetch(`/api/command-center/knowledge?${params.toString()}`);
     if (res.ok) {
       const data = (await res.json()) as { entries?: KnowledgeEntry[]; recentHandoffs?: CompactHandoffBrief[] };
       if (Array.isArray(data.entries)) setKbEntries(data.entries);
@@ -151,7 +151,7 @@ export const KnowledgeRepairForecastPanel: React.FC<Props> = ({ mode }) => {
   }, [kbQuery, kbCategory, latestHandoff]);
 
   const loadRepairs = useCallback(async () => {
-    const res = await fetch('/api/command-center/repair');
+    const res = await station2Fetch('/api/command-center/repair');
     if (res.ok) {
       const data = (await res.json()) as { jobs?: RepairJobRecord[] };
       if (Array.isArray(data.jobs)) setRepairJobs(data.jobs);
@@ -160,8 +160,8 @@ export const KnowledgeRepairForecastPanel: React.FC<Props> = ({ mode }) => {
 
   const loadForecastAndSync = useCallback(async () => {
     const [fcRes, syncRes] = await Promise.all([
-      fetch('/api/command-center/forecast'),
-      fetch('/api/command-center/hub-sync'),
+      station2Fetch('/api/command-center/forecast'),
+      station2Fetch('/api/command-center/hub-sync'),
     ]);
     if (fcRes.ok) {
       const d = (await fcRes.json()) as { forecast?: ForecastSnapshot };

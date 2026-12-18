@@ -15,7 +15,7 @@ import {
   deriveCodexReviewStatus,
   validateOperatorGatePermission,
 } from '../../compiler_tools/securityClearanceEngine';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 interface ClearancesViewProps {
   state: WorkspaceState;
@@ -76,7 +76,7 @@ export function ClearancesView({
     setBusyId(key);
     setBanner(null);
     try {
-      const res = await fetch('/api/clearances/prepare-check', {
+      const res = await station2Fetch('/api/clearances/prepare-check', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -117,7 +117,7 @@ export function ClearancesView({
     setBusyId(`signoff:${reviewId}`);
     setBanner(null);
     try {
-      const res = await fetch('/api/clearances/codex5-signoff', {
+      const res = await station2Fetch('/api/clearances/codex5-signoff', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -156,7 +156,7 @@ export function ClearancesView({
     setBusyId(`revoke:${id}`);
     setBanner(null);
     try {
-      const res = await fetch('/api/clearances/revoke', {
+      const res = await station2Fetch('/api/clearances/revoke', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ targetType, id }),

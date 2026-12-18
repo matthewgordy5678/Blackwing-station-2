@@ -30,7 +30,7 @@ import {
   Trash2,
   Zap,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 import { persistAiMeshMessageToFirestore } from '../services/firestorePersistence';
 import { WorkforceRecoveryPanel } from './WorkforceRecoveryPanel';
 
@@ -405,7 +405,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
 
   const loadSnapshot = useCallback(async () => {
     try {
-      const res = await fetch('/api/ai-mesh/snapshot', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/ai-mesh/snapshot', { headers: { Accept: 'application/json' } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as AiMeshSnapshot;
       setSnapshot(data);
@@ -493,7 +493,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
     setErrorMsg(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/ai-mesh/emergency-stop', {
+      const res = await station2Fetch('/api/ai-mesh/emergency-stop', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -530,7 +530,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
               runFirstStepImmediately: true,
             }
           : {};
-      const res = await fetch(`/api/ai-mesh/autopilot/${action}`, {
+      const res = await station2Fetch(`/api/ai-mesh/autopilot/${action}`, {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload),
@@ -575,7 +575,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
     setErrorMsg(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/ai-mesh/relay', {
+      const res = await station2Fetch('/api/ai-mesh/relay', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -622,7 +622,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
     setErrorMsg(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/ai-mesh/messages', {
+      const res = await station2Fetch('/api/ai-mesh/messages', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -659,7 +659,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
     if (newRoomName.trim().length < 2) return;
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/ai-mesh/rooms', {
+      const res = await station2Fetch('/api/ai-mesh/rooms', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ name: newRoomName.trim() }),
@@ -688,7 +688,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
     setErrorMsg(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/ai-mesh/agents/${encodeURIComponent(agentId)}/verify`, {
+      const res = await station2Fetch(`/api/ai-mesh/agents/${encodeURIComponent(agentId)}/verify`, {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
       });
@@ -717,7 +717,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
   async function handleToggleAgentPause(agentId: string, nextPaused: boolean) {
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/ai-mesh/agents/${encodeURIComponent(agentId)}/pause`, {
+      const res = await station2Fetch(`/api/ai-mesh/agents/${encodeURIComponent(agentId)}/pause`, {
         method: 'PATCH',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ paused: nextPaused }),
@@ -754,7 +754,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
         payload.localPort = Number(customLocalPort);
       }
 
-      const res = await fetch('/api/ai-mesh/agents', {
+      const res = await station2Fetch('/api/ai-mesh/agents', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload),
@@ -787,7 +787,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
   async function handleDeleteCustomAi(agentId: string) {
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/ai-mesh/agents/${encodeURIComponent(agentId)}`, {
+      const res = await station2Fetch(`/api/ai-mesh/agents/${encodeURIComponent(agentId)}`, {
         method: 'DELETE',
         headers: getStation2AuthHeaders(),
       });
@@ -810,7 +810,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
     setErrorMsg(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/ai-mesh/tasks', {
+      const res = await station2Fetch('/api/ai-mesh/tasks', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -856,7 +856,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
   async function handleCompleteTask(taskId: string) {
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/ai-mesh/tasks/${encodeURIComponent(taskId)}/complete`, {
+      const res = await station2Fetch(`/api/ai-mesh/tasks/${encodeURIComponent(taskId)}/complete`, {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ summary: 'Completed and verified via Station 2 AI Command Center' }),
@@ -877,7 +877,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
     e.preventDefault();
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/ai-mesh/snapshots', {
+      const res = await station2Fetch('/api/ai-mesh/snapshots', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ reason: snapshotReason.trim() || 'Manual AI Mesh checkpoint' }),
@@ -898,7 +898,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
   async function handleRollback(snapshotId: string) {
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/ai-mesh/rollback/${encodeURIComponent(snapshotId)}`, {
+      const res = await station2Fetch(`/api/ai-mesh/rollback/${encodeURIComponent(snapshotId)}`, {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
       });
@@ -916,7 +916,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
 
   async function handleAckAlert(alertId: string) {
     try {
-      const res = await fetch(`/api/ai-mesh/alerts/${encodeURIComponent(alertId)}/ack`, {
+      const res = await station2Fetch(`/api/ai-mesh/alerts/${encodeURIComponent(alertId)}/ack`, {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
       });
@@ -2010,7 +2010,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
                   type="button"
                   disabled={Boolean(snapshot?.emergencyStopped)}
                   onClick={async () => {
-                    const res = await fetch('/api/ai-mesh/tasks/prioritize-blockers', {
+                    const res = await station2Fetch('/api/ai-mesh/tasks/prioritize-blockers', {
                       method: 'POST',
                       headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
                     });
@@ -2028,7 +2028,7 @@ export const UniversalAiMeshPanel: React.FC = () => {
                   type="button"
                   disabled={Boolean(snapshot?.emergencyStopped)}
                   onClick={async () => {
-                    const res = await fetch('/api/ai-mesh/tasks/recover', {
+                    const res = await station2Fetch('/api/ai-mesh/tasks/recover', {
                       method: 'POST',
                       headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
                     });

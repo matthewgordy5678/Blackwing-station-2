@@ -140,9 +140,9 @@ export const RemotePcCommandCenterPanel: React.FC = () => {
   const loadPc = useCallback(async () => {
     try {
       const [pcRes, gameRes, matrixRes] = await Promise.all([
-        fetch('/api/command-center/pc', { headers: { Accept: 'application/json' } }),
-        fetch('/api/command-center/pc/game-status', { headers: { Accept: 'application/json' } }),
-        fetch('/api/command-center/pc/game-controls/matrix', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/command-center/pc', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/command-center/pc/game-status', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/command-center/pc/game-controls/matrix', { headers: { Accept: 'application/json' } }),
       ]);
       if (pcRes.ok) {
         const data = (await pcRes.json()) as { pc?: RemotePcSnapshot };

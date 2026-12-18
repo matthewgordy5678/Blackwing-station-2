@@ -141,7 +141,7 @@ export const Blocker1ResolutionCenter: React.FC = () => {
 
   const loadData = useCallback(async () => {
     try {
-      const res = await fetch('/api/blocker1/overview', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/blocker1/overview', { headers: { Accept: 'application/json' } });
       if (res.ok) {
         const json = (await res.json()) as Blocker1OverviewData & { ok?: boolean };
         if (json.ok) setData(json);

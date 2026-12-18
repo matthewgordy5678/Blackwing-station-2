@@ -7,7 +7,7 @@ import {
   Sunrise,
   TrendingUp,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 interface MorningReportRecord {
   id: string;
@@ -53,7 +53,7 @@ export const MorningReportPanel: React.FC = () => {
 
   const loadReports = useCallback(async () => {
     try {
-      const res = await fetch('/api/command-center/morning-report', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/command-center/morning-report', { headers: { Accept: 'application/json' } });
       if (res.ok) {
         const data = (await res.json()) as {
           latest?: MorningReportRecord | null;
@@ -75,7 +75,7 @@ export const MorningReportPanel: React.FC = () => {
     setBusy(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/command-center/morning-report/generate', {
+      const res = await station2Fetch('/api/command-center/morning-report/generate', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({}),

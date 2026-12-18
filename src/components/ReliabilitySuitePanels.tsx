@@ -57,7 +57,7 @@ interface ReliabilitySnapshot {
 function useReliabilitySnapshot() {
   const [data, setData] = useState<ReliabilitySnapshot | null>(null);
   const reload = () => {
-    fetch('/api/reliability/state', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/reliability/state', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: ReliabilitySnapshot | null) => {
         if (d) setData(d);

@@ -201,8 +201,8 @@ export const Milestone10HubView: React.FC<Milestone10HubViewProps> = ({ onNaviga
   const loadOverview = useCallback(async () => {
     try {
       const [ovRes, nativeRes] = await Promise.all([
-        fetch('/api/milestone10/overview', { headers: { Accept: 'application/json' } }),
-        fetch('/api/milestone10/bo7/native-map-abstraction', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/milestone10/overview', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/milestone10/bo7/native-map-abstraction', { headers: { Accept: 'application/json' } }),
       ]);
       if (ovRes.ok) {
         const json = (await ovRes.json()) as Milestone10Overview & { ok?: boolean };
@@ -350,15 +350,15 @@ export const Milestone10HubView: React.FC<Milestone10HubViewProps> = ({ onNaviga
           <div>
             <h1 className="font-display text-xl font-bold text-[var(--bw-text)] flex items-center gap-2">
               <Layers className="h-5 w-5 text-orange-500 shrink-0" />
-              <span>Milestone 10 Control Hub — Muse · Station 2 · Kilo</span>
+              <span>Blackwing Control Hub (M12 / M13) — Muse · Station 2 · Kilo</span>
             </h1>
             <p className="mt-1 text-xs text-[var(--bw-muted)]">
-              Muse builds the game. Station 2 manages verification, telemetry, approvals &amp; mobile sync. Kilo connects PC Bridge, tools &amp; Codex workers.
+              Muse builds the game (M12 active, M13 Signal Breach in dev). Station 2 manages verification, telemetry, approvals &amp; mobile sync. Kilo connects PC Bridge, tools &amp; Codex workers.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className="rounded border border-orange-500/40 bg-orange-500/10 px-2 py-1 font-mono text-[10px] font-semibold text-orange-600 dark:text-orange-300">
-              {data?.revisionLabel ?? 'station2-2.8.0-m10'}
+              station2-2.10.0-m12-ops
             </span>
             <button
               type="button"
@@ -374,8 +374,8 @@ export const Milestone10HubView: React.FC<Milestone10HubViewProps> = ({ onNaviga
         <div className="flex flex-wrap gap-1.5">
           {(
             [
-              { id: 'unified', label: '0. Unified Dev & Tool Registry', icon: Wrench },
-              { id: 'gamedev', label: '1. Game Dev (M9/M10)', icon: Gamepad2 },
+              { id: 'unified', label: '0. M12/M13 & Unified Dev Hub', icon: Wrench },
+              { id: 'gamedev', label: '1. Game Dev (M9/M10 Archive)', icon: Gamepad2 },
               { id: 'tools', label: '2. Universal Tools', icon: Wrench },
               { id: 'workforce', label: '3. AI Workforce (1–30)', icon: Bot },
               { id: 'bo7', label: '4. BO7 Dev Center', icon: ShieldAlert },

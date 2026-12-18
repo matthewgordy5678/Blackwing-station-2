@@ -16,7 +16,7 @@ import {
   getCachedDriveToken,
   signInWithGoogleDrive,
 } from '../services/googleDriveAuth';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 interface ToolAuditFinding {
   ruleId: string;
@@ -119,7 +119,7 @@ export function Bo7AllToolsUpgraderPanel() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    fetch(`/api/bo7-tools/catalog?toolsDir=${encodeURIComponent(toolsDir)}`)
+    station2Fetch(`/api/bo7-tools/catalog?toolsDir=${encodeURIComponent(toolsDir)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.tools) {
@@ -164,7 +164,7 @@ export function Bo7AllToolsUpgraderPanel() {
     setErrorMsg(null);
     setStatusNotice(null);
     try {
-      const res = await fetch('/api/bo7-tools/batch-upgrade', {
+      const res = await station2Fetch('/api/bo7-tools/batch-upgrade', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ files }),
@@ -197,7 +197,7 @@ export function Bo7AllToolsUpgraderPanel() {
       const manifestFile = filesArr.find((f) => f.name.toLowerCase().endsWith('.json'));
       if (manifestFile && filesArr.length === 1) {
         const text = await manifestFile.text();
-        const res = await fetch('/api/bo7-tools/import-manifest', {
+        const res = await station2Fetch('/api/bo7-tools/import-manifest', {
           method: 'POST',
           headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ manifestJson: text }),
@@ -242,7 +242,7 @@ export function Bo7AllToolsUpgraderPanel() {
 
       // If we have a live upgraded patch from imported tools, upload it; otherwise upload full tools ZIP + verified patch
       if (batchReport?.combinedPatch) {
-        const res = await fetch('/api/drive/upload', {
+        const res = await station2Fetch('/api/drive/upload', {
           method: 'POST',
           headers: getStation2AuthHeaders({
             'Content-Type': 'application/json',
@@ -264,7 +264,7 @@ export function Bo7AllToolsUpgraderPanel() {
           `Saved ${data.folderPath ?? 'My Drive/'}${data.file?.name ?? 'blackwing_all_tools_bo7_upgrades.patch'} to Google Drive!`,
         );
       } else {
-        const res = await fetch('/api/drive/upload-package', {
+        const res = await station2Fetch('/api/drive/upload-package', {
           method: 'POST',
           headers: getStation2AuthHeaders({
             'Content-Type': 'application/json',

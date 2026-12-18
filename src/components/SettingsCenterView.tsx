@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import type { Station2ClientRole } from '../firebase';
 import type { ReviewStatus, WorkspaceState } from '../types/blackwing';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 import { ClearancesView } from './ClearancesView';
 import { CollaboratorsAccessPanel } from './CollaboratorsAccessPanel';
 import { KronosReferenceView } from './KronosReferenceView';
@@ -129,8 +129,8 @@ export const SettingsCenterView: React.FC<SettingsCenterViewProps> = ({
   const loadOwnerPolicies = useCallback(async () => {
     try {
       const [provRes, upgRes] = await Promise.all([
-        fetch('/api/ai-mesh/owner-provider-settings', { headers: { Accept: 'application/json' } }),
-        fetch('/api/station2/upgrades', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/ai-mesh/owner-provider-settings', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/station2/upgrades', { headers: { Accept: 'application/json' } }),
       ]);
       if (provRes.ok) {
         setProviderSettings((await provRes.json()) as OwnerProviderSettingsPayload);
@@ -154,7 +154,7 @@ export const SettingsCenterView: React.FC<SettingsCenterViewProps> = ({
     setSettingsNotice(null);
     setSettingsError(null);
     try {
-      const res = await fetch(`/api/ai-mesh/owner-provider-settings/${encodeURIComponent(agentId)}`, {
+      const res = await station2Fetch(`/api/ai-mesh/owner-provider-settings/${encodeURIComponent(agentId)}`, {
         method: 'PATCH',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ enabled, freeTierOnly }),
@@ -182,7 +182,7 @@ export const SettingsCenterView: React.FC<SettingsCenterViewProps> = ({
     setSettingsNotice(null);
     setSettingsError(null);
     try {
-      const res = await fetch('/api/station2/upgrades/auto-policy', {
+      const res = await station2Fetch('/api/station2/upgrades/auto-policy', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(patch),
@@ -210,7 +210,7 @@ export const SettingsCenterView: React.FC<SettingsCenterViewProps> = ({
     setSettingsNotice(null);
     setSettingsError(null);
     try {
-      const res = await fetch('/api/station2/upgrades/auto-run', {
+      const res = await station2Fetch('/api/station2/upgrades/auto-run', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({}),

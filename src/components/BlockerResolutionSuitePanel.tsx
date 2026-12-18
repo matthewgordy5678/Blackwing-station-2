@@ -109,7 +109,7 @@ export const BlockerResolutionSuitePanel: React.FC = () => {
 
   const loadSuite = useCallback(async () => {
     try {
-      const res = await fetch('/api/blockers-suite/overview', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/blockers-suite/overview', { headers: { Accept: 'application/json' } });
       if (res.ok) {
         const json = (await res.json()) as SuiteOverview & { ok?: boolean };
         if (json.ok) setData(json);

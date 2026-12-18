@@ -16,7 +16,7 @@ import { DeploymentHealthPanel } from './DeploymentHealthPanel';
 import { RemotePcCommandCenterPanel } from './RemotePcCommandCenterPanel';
 import { LiveDiagnosticsPanel } from './LiveDiagnosticsPanel';
 import { ChatGptSetupPanel } from './ChatGptSetupPanel';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 type RemoteControlTab = 'diagnostics' | 'chatgpt' | 'pc' | 'deploy';
 
@@ -65,7 +65,7 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('/api/infrastructure/connectivity', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/infrastructure/connectivity', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: InfraConnectivityPayload | null) => {
         if (data) setInfra(data);
@@ -77,7 +77,7 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
     setProbing(true);
     setSyncMsg(null);
     try {
-      const res = await fetch('/api/infrastructure/verify', {
+      const res = await station2Fetch('/api/infrastructure/verify', {
         method: 'POST',
         headers: getStation2AuthHeaders(),
       });

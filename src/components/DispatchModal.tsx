@@ -5,7 +5,7 @@ import {
   getCachedDriveToken,
   signInWithGoogleDrive,
 } from '../services/googleDriveAuth';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 import type { WorkspaceState } from '../types/blackwing';
 import { generateFullDispatchMarkdown } from '../utils/triageLogic';
 
@@ -67,7 +67,7 @@ export function DispatchModal({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    fetch('/api/package/manifest', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/package/manifest', { headers: { Accept: 'application/json' } })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: PackageManifest | null) => {
         if (!cancelled && data) setManifest(data);
@@ -123,7 +123,7 @@ export function DispatchModal({
         const res = await signInWithGoogleDrive();
         token = res.accessToken;
       }
-      const resp = await fetch('/api/drive/upload-package', {
+      const resp = await station2Fetch('/api/drive/upload-package', {
         method: 'POST',
         headers: getStation2AuthHeaders({
           'Content-Type': 'application/json',

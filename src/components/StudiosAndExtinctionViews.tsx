@@ -229,13 +229,13 @@ export const ExtinctionCenterView: React.FC<ExtinctionCenterViewProps> = ({
   const [validatingIw6, setValidatingIw6] = useState(false);
 
   const loadExtinctionCenter = React.useCallback(() => {
-    fetch('/api/command-center/extinction-center', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/command-center/extinction-center', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: ExtinctionCenterPayload | null) => {
         if (data?.ok) setCenterData(data);
       })
       .catch(() => {});
-    fetch('/api/command-center/pc/game-status', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/command-center/pc/game-status', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { pcConnected?: boolean } | null) => {
         if (data) setPcOnline(Boolean(data.pcConnected));

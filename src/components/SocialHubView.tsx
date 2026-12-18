@@ -32,7 +32,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 import type { DepartmentId } from '../types/blackwing';
 import blackwingEmblemImg from '../assets/images/blackwing_avatar_collective_1797441175694.jpg';
 import zombiesPreviewImg from '../assets/images/blackwing_story_zombies_1797441173738.jpg';
@@ -352,8 +352,8 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
   const fetchSnapshot = useCallback(async () => {
     try {
       const [snapRes, readyRes] = await Promise.all([
-        fetch(`/api/social/snapshot?channel=${encodeURIComponent(channelFilter)}`),
-        fetch('/api/command-center/readiness-dashboard'),
+        station2Fetch(`/api/social/snapshot?channel=${encodeURIComponent(channelFilter)}`),
+        station2Fetch('/api/command-center/readiness-dashboard'),
       ]);
       if (snapRes.ok) {
         const snapJson = (await snapRes.json()) as SocialSnapshot;
@@ -380,13 +380,13 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     if (mode !== 'chats') return;
     try {
       if (chatScope === 'channels') {
-        const res = await fetch(`/api/social/channels/${encodeURIComponent(activeChannelId)}/messages`);
+        const res = await station2Fetch(`/api/social/channels/${encodeURIComponent(activeChannelId)}/messages`);
         if (res.ok) {
           const data = (await res.json()) as { messages?: SocialChannelMessage[] };
           setChannelMessages(Array.isArray(data.messages) ? data.messages : []);
         }
       } else {
-        const res = await fetch(
+        const res = await station2Fetch(
           `/api/social/dm?participantA=${encodeURIComponent('owner-matthew')}&participantB=${encodeURIComponent(activeDmAgentId)}`,
         );
         if (res.ok) {
@@ -409,7 +409,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     setPosting(true);
     setBannerMsg(null);
     try {
-      const res = await fetch('/api/social/posts', {
+      const res = await station2Fetch('/api/social/posts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getStation2AuthHeaders() },
         body: JSON.stringify({
@@ -449,7 +449,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     const text = (commentDrafts[postId] ?? '').trim();
     if (!text) return;
     try {
-      const res = await fetch(`/api/social/posts/${encodeURIComponent(postId)}/comments`, {
+      const res = await station2Fetch(`/api/social/posts/${encodeURIComponent(postId)}/comments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getStation2AuthHeaders() },
         body: JSON.stringify({ body: text }),
@@ -469,7 +469,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
 
   const handleReact = async (postId: string, reaction: 'ack' | 'fire' | 'ship') => {
     try {
-      const res = await fetch(`/api/social/posts/${encodeURIComponent(postId)}/react`, {
+      const res = await station2Fetch(`/api/social/posts/${encodeURIComponent(postId)}/react`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getStation2AuthHeaders() },
         body: JSON.stringify({ reaction }),
@@ -489,7 +489,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     e.preventDefault();
     if (!storyTitle.trim() || !storyCaption.trim()) return;
     try {
-      const res = await fetch('/api/social/stories', {
+      const res = await station2Fetch('/api/social/stories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getStation2AuthHeaders() },
         body: JSON.stringify({
@@ -521,7 +521,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
     setChatSending(true);
     try {
       if (chatScope === 'channels') {
-        const res = await fetch(`/api/social/channels/${encodeURIComponent(activeChannelId)}/messages`, {
+        const res = await station2Fetch(`/api/social/channels/${encodeURIComponent(activeChannelId)}/messages`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...getStation2AuthHeaders() },
           body: JSON.stringify({ content }),
@@ -534,7 +534,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
           setBannerMsg(data.error ?? 'Sign in to post in team channels.');
         }
       } else {
-        const res = await fetch('/api/social/dm', {
+        const res = await station2Fetch('/api/social/dm', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...getStation2AuthHeaders() },
           body: JSON.stringify({ toId: activeDmAgentId, content }),
@@ -561,7 +561,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
 
   const handleAckOwnerNotification = async (id: string) => {
     try {
-      const res = await fetch(`/api/command-center/owner-notifications/${encodeURIComponent(id)}/ack`, {
+      const res = await station2Fetch(`/api/command-center/owner-notifications/${encodeURIComponent(id)}/ack`, {
         method: 'POST',
         headers: getStation2AuthHeaders(),
       });
@@ -578,7 +578,7 @@ export const SocialHubView: React.FC<SocialHubViewProps> = ({
 
   const handlePromoteKnowledge = async (title: string, summary: string, category = 'incident_fix') => {
     try {
-      const res = await fetch('/api/social/knowledge', {
+      const res = await station2Fetch('/api/social/knowledge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getStation2AuthHeaders() },
         body: JSON.stringify({ title, summary, category }),

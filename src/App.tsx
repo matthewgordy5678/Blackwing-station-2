@@ -46,6 +46,7 @@ import {
 import {
   getStation2AuthHeaders,
   setStation2SessionToken,
+  station2Fetch,
 } from './services/station2Session';
 import {
   AgentAuthState,
@@ -462,8 +463,8 @@ export default function App() {
     async function hydrateFromBackend() {
       try {
         const [stateRes, healthRes] = await Promise.all([
-          fetch('/api/state', { headers: { Accept: 'application/json' } }),
-          fetch('/api/health', { headers: { Accept: 'application/json' } }),
+          station2Fetch('/api/state', { headers: { Accept: 'application/json' } }),
+          station2Fetch('/api/health', { headers: { Accept: 'application/json' } }),
         ]);
         if (active && stateRes.ok) {
           const data = (await stateRes.json()) as { state?: WorkspaceState };
@@ -531,7 +532,7 @@ export default function App() {
         let resolvedRole: Station2ClientRole = isAuthorizedOwnerUser(user) ? 'owner' : 'unauthorized';
         try {
           const idToken = await user.getIdToken();
-          const res = await fetch('/api/auth/firebase-session', {
+          const res = await station2Fetch('/api/auth/firebase-session', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ idToken }),
@@ -611,7 +612,7 @@ export default function App() {
     const timer = window.setTimeout(() => {
       if (!isVisibleRef.current) return;
       if (userRole === 'viewer' || userRole === 'unauthorized') return;
-      void fetch('/api/state', {
+      void station2Fetch('/api/state', {
         method: 'PUT',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ state }),
@@ -678,7 +679,7 @@ export default function App() {
           return;
         }
         const idToken = await user.getIdToken();
-        const res = await fetch('/api/auth/firebase-session', {
+        const res = await station2Fetch('/api/auth/firebase-session', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ idToken }),
@@ -835,7 +836,7 @@ export default function App() {
           : g,
       ),
     }));
-    void fetch(`/api/blackwing/approvals/${encodeURIComponent(gateId)}`, {
+    void station2Fetch(`/api/blackwing/approvals/${encodeURIComponent(gateId)}`, {
       method: 'POST',
       headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ authorized: nextAuthorized }),
@@ -934,7 +935,7 @@ export default function App() {
 
   async function handleSyncUpstream() {
     try {
-      const res = await fetch('/api/blackwing/sync', {
+      const res = await station2Fetch('/api/blackwing/sync', {
         method: 'POST',
         headers: getStation2AuthHeaders(),
       });
@@ -957,7 +958,7 @@ export default function App() {
             'Operating on confined local JSON store (configure BLACKWING_API_BASE_URL in .env to sync upstream).',
         );
       }
-      const healthRes = await fetch('/api/health', { headers: { Accept: 'application/json' } });
+      const healthRes = await station2Fetch('/api/health', { headers: { Accept: 'application/json' } });
       if (healthRes.ok) {
         setBackendHealth((await healthRes.json()) as BackendHealthInfo);
       }
@@ -972,7 +973,7 @@ export default function App() {
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {}
-    void fetch('/api/state/reset', {
+    void station2Fetch('/api/state/reset', {
       method: 'POST',
       headers: getStation2AuthHeaders(),
     }).catch(() => {});

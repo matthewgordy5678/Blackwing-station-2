@@ -12,7 +12,7 @@ import {
   ShieldAlert,
   Wrench,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 interface NativeZombiesMapProfile {
   mapId: string;
@@ -128,7 +128,7 @@ export const NativeZombiesCenterPanel: React.FC<{
   const loadCenter = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/command-center/zombies-maps', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/command-center/zombies-maps', { headers: { Accept: 'application/json' } });
       if (res.ok) {
         const json = (await res.json()) as ZombiesCenterPayload;
         setData(json);
@@ -152,7 +152,7 @@ export const NativeZombiesCenterPanel: React.FC<{
     setSubmitting(true);
     setStatusMsg(null);
     try {
-      const res = await fetch('/api/command-center/zombies-maps/register', {
+      const res = await station2Fetch('/api/command-center/zombies-maps/register', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({

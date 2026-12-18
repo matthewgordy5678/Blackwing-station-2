@@ -17,7 +17,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { BlockerStatus, DepartmentId, WorkspaceState } from '../types/blackwing';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 import { computeSummaryMetrics } from '../utils/triageLogic';
 import {
   STATION_MIGRATION_COMPARISON,
@@ -92,9 +92,9 @@ export const HomeDepartmentView: React.FC<HomeDepartmentViewProps> = ({
   useEffect(() => {
     let active = true;
     Promise.all([
-      fetch('/api/station2/overview', { headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
-      fetch('/api/proof-gates', { headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
-      fetch('/api/activity', { headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
+      station2Fetch('/api/station2/overview', { headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
+      station2Fetch('/api/proof-gates', { headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
+      station2Fetch('/api/activity', { headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
     ])
       .then(([ov, pg, act]) => {
         if (!active) return;
@@ -118,7 +118,7 @@ export const HomeDepartmentView: React.FC<HomeDepartmentViewProps> = ({
     setActivityBusy(true);
     setActivityFeedback(null);
     try {
-      const res = await fetch('/api/activity', {
+      const res = await station2Fetch('/api/activity', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({

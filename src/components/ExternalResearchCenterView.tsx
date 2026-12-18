@@ -14,7 +14,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 export type ResearchCategory =
   | 'ghosts'
@@ -375,7 +375,7 @@ export const ExternalResearchCenterView: React.FC<ExternalResearchCenterViewProp
     setBusyActionId(`assign:${discoveryId}`);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/research/center/discoveries/${encodeURIComponent(discoveryId)}/assign`, {
+      const res = await station2Fetch(`/api/research/center/discoveries/${encodeURIComponent(discoveryId)}/assign`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -416,7 +416,7 @@ export const ExternalResearchCenterView: React.FC<ExternalResearchCenterViewProp
     setBusyActionId(`ack:${discoveryId}`);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/research/center/discoveries/${encodeURIComponent(discoveryId)}/acknowledge`, {
+      const res = await station2Fetch(`/api/research/center/discoveries/${encodeURIComponent(discoveryId)}/acknowledge`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -439,7 +439,7 @@ export const ExternalResearchCenterView: React.FC<ExternalResearchCenterViewProp
     setBusyActionId(`review:${discoveryId}`);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/research/center/discoveries/${encodeURIComponent(discoveryId)}/request-review`, {
+      const res = await station2Fetch(`/api/research/center/discoveries/${encodeURIComponent(discoveryId)}/request-review`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -468,7 +468,7 @@ export const ExternalResearchCenterView: React.FC<ExternalResearchCenterViewProp
     setBusyActionId(`stage:${discoveryId}:${stage}`);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/research/center/discoveries/${encodeURIComponent(discoveryId)}/stage`, {
+      const res = await station2Fetch(`/api/research/center/discoveries/${encodeURIComponent(discoveryId)}/stage`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -492,7 +492,7 @@ export const ExternalResearchCenterView: React.FC<ExternalResearchCenterViewProp
     setSavingSummary(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/research/center/summary-config', {
+      const res = await station2Fetch('/api/research/center/summary-config', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -521,7 +521,7 @@ export const ExternalResearchCenterView: React.FC<ExternalResearchCenterViewProp
     setRunningDigest(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/research/center/summary/run', {
+      const res = await station2Fetch('/api/research/center/summary/run', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -549,7 +549,7 @@ export const ExternalResearchCenterView: React.FC<ExternalResearchCenterViewProp
     setSubmittingDiscovery(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/research/center/discoveries', {
+      const res = await station2Fetch('/api/research/center/discoveries', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

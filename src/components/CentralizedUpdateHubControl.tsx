@@ -232,7 +232,7 @@ export const CentralizedUpdateHubControl: React.FC<CentralizedUpdateHubControlPr
 
   const loadState = useCallback(async () => {
     try {
-      const res = await fetch('/api/command-center/update-hub', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/command-center/update-hub', { headers: { Accept: 'application/json' } });
       if (res.ok) {
         const data = (await res.json()) as UpdateHubResponse;
         if (data.updateHub) setHub(data.updateHub);

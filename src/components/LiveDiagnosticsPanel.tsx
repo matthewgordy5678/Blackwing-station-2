@@ -14,7 +14,7 @@ import {
   WifiOff,
   XCircle,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 interface DiagnosticCheckEvidence {
   id: string;
@@ -141,7 +141,7 @@ export const LiveDiagnosticsPanel: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/production/diagnostics', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/production/diagnostics', { headers: { Accept: 'application/json' } });
       if (res.ok) {
         const data = (await res.json()) as DiagnosticsPayload;
         setPayload(data);
@@ -161,7 +161,7 @@ export const LiveDiagnosticsPanel: React.FC = () => {
     setRunning(true);
     setError(null);
     try {
-      const res = await fetch('/api/production/diagnostics/run', {
+      const res = await station2Fetch('/api/production/diagnostics/run', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ probeCloudProviders: false }),

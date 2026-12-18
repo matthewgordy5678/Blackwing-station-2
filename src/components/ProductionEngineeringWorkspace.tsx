@@ -221,9 +221,9 @@ export const ProductionEngineeringWorkspace: React.FC = () => {
   const loadAll = useCallback(async () => {
     try {
       const [ovRes, mrRes, aoRes] = await Promise.all([
-        fetch('/api/engineering/overview', { headers: { Accept: 'application/json' } }),
-        fetch('/api/engineering/morning-report', { headers: { Accept: 'application/json' } }),
-        fetch('/api/autonomous-ops/overview', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/engineering/overview', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/engineering/morning-report', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/autonomous-ops/overview', { headers: { Accept: 'application/json' } }),
       ]);
       if (ovRes.ok) {
         const json = (await ovRes.json()) as EngineeringOverview & { ok?: boolean };

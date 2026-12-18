@@ -20,7 +20,7 @@ import {
 import { UniversalMapEditorPanel } from './UniversalMapEditorPanel';
 import { MapReadinessCenter } from './MapReadinessCenter';
 import { NativeZombiesCenterPanel } from './NativeZombiesCenterPanel';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 interface MapStudioViewProps {
   initialGameId?: string;
@@ -82,7 +82,7 @@ export const MapStudioView: React.FC<MapStudioViewProps> = ({
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await fetch('/api/converter/plan', {
+      const res = await station2Fetch('/api/converter/plan', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({

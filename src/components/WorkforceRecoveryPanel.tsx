@@ -79,7 +79,7 @@ export const WorkforceRecoveryPanel: React.FC = () => {
 
   const loadRecovery = useCallback(async () => {
     try {
-      const res = await fetch('/api/ai-mesh/workforce-recovery', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/ai-mesh/workforce-recovery', { headers: { Accept: 'application/json' } });
       if (res.ok) {
         const json = (await res.json()) as WorkforceRecoverySnapshot;
         if (json.ok) setData(json);

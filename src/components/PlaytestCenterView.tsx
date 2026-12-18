@@ -66,20 +66,20 @@ export const PlaytestCenterView: React.FC<PlaytestCenterViewProps> = ({
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
-    fetch('/api/playtest/state', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/playtest/state', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { verificationItems?: InGameVerificationItem[]; lastPreflight?: PlaytestPreflightResult } | null) => {
         if (data?.verificationItems) setItems(data.verificationItems);
         if (data?.lastPreflight) setPreflight(data.lastPreflight);
       })
       .catch(() => {});
-    fetch('/api/command-center/in-game-menu', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/command-center/in-game-menu', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { inGameMenu?: typeof inGameMenu } | null) => {
         if (data?.inGameMenu) setInGameMenu(data.inGameMenu);
       })
       .catch(() => {});
-    fetch('/api/command-center/pc/game-status', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/command-center/pc/game-status', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { pcConnected?: boolean } | null) => {
         if (data) setPcConnected(Boolean(data.pcConnected));

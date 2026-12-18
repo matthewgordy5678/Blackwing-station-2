@@ -28,7 +28,7 @@ import {
   signInWithGoogleDrive,
   signOutGoogleDrive,
 } from '../services/googleDriveAuth';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 import type { WorkspaceState, WorkspaceView } from '../types/blackwing';
 import { KnowledgeRepairForecastPanel } from './KnowledgeRepairForecastPanel';
 
@@ -269,7 +269,7 @@ export function AutonomousCenterView({
 
   const loadOverview = useCallback(async () => {
     try {
-      const res = await fetch('/api/autonomous/overview', {
+      const res = await station2Fetch('/api/autonomous/overview', {
         headers: { Accept: 'application/json' },
       });
       if (res.ok) {
@@ -315,7 +315,7 @@ export function AutonomousCenterView({
       setDriveError(null);
 
       try {
-        const res = await fetch('/api/drive/sync', {
+        const res = await station2Fetch('/api/drive/sync', {
           method: 'POST',
           headers: getStation2AuthHeaders({
             'Content-Type': 'application/json',
@@ -389,7 +389,7 @@ export function AutonomousCenterView({
     setResolving(true);
     setActionNotice(null);
     try {
-      const res = await fetch('/api/autonomous/resolve-eligible', {
+      const res = await station2Fetch('/api/autonomous/resolve-eligible', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -420,7 +420,7 @@ export function AutonomousCenterView({
     setRunningRegression(true);
     setActionNotice(null);
     try {
-      const res = await fetch('/api/autonomous/regression-test', {
+      const res = await station2Fetch('/api/autonomous/regression-test', {
         method: 'POST',
         headers: getStation2AuthHeaders(),
       });
@@ -441,7 +441,7 @@ export function AutonomousCenterView({
   async function handleNexusExchange() {
     setActionNotice(null);
     try {
-      const res = await fetch('/api/nexus/exchange', {
+      const res = await station2Fetch('/api/nexus/exchange', {
         method: 'POST',
         headers: getStation2AuthHeaders(),
       });
@@ -455,7 +455,7 @@ export function AutonomousCenterView({
 
   async function handleRollback(snapshotId: string) {
     try {
-      const res = await fetch(`/api/autonomous/rollback/${encodeURIComponent(snapshotId)}`, {
+      const res = await station2Fetch(`/api/autonomous/rollback/${encodeURIComponent(snapshotId)}`, {
         method: 'POST',
         headers: getStation2AuthHeaders(),
       });
@@ -474,7 +474,7 @@ export function AutonomousCenterView({
 
   async function handlePruneStorage() {
     try {
-      const res = await fetch('/api/autonomous/storage/prune', {
+      const res = await station2Fetch('/api/autonomous/storage/prune', {
         method: 'POST',
         headers: getStation2AuthHeaders(),
       });
@@ -522,7 +522,7 @@ export function AutonomousCenterView({
       }
 
       if (pendingUpload.mode === 'package') {
-        const res = await fetch('/api/drive/upload-package', {
+        const res = await station2Fetch('/api/drive/upload-package', {
           method: 'POST',
           headers: getStation2AuthHeaders({
             'Content-Type': 'application/json',
@@ -554,7 +554,7 @@ export function AutonomousCenterView({
           );
         }
       } else {
-        const res = await fetch('/api/drive/upload', {
+        const res = await station2Fetch('/api/drive/upload', {
           method: 'POST',
           headers: getStation2AuthHeaders({
             'Content-Type': 'application/json',

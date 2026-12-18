@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Terminal,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 interface P0ContractRow {
   contractId: string;
@@ -62,7 +62,7 @@ export const P0LocalIntegrationPanel: React.FC = () => {
 
   async function refreshStatus() {
     try {
-      const res = await fetch('/api/p0-integration/status', {
+      const res = await station2Fetch('/api/p0-integration/status', {
         headers: { Accept: 'application/json' },
       });
       if (res.ok) {
@@ -88,7 +88,7 @@ export const P0LocalIntegrationPanel: React.FC = () => {
     setUploading(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/p0-integration/upload-evidence', {
+      const res = await station2Fetch('/api/p0-integration/upload-evidence', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ rawJson: jsonText }),

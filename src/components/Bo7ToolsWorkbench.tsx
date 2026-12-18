@@ -20,7 +20,7 @@ import {
   getCachedDriveToken,
   signInWithGoogleDrive,
 } from '../services/googleDriveAuth';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 import type { WorkspaceState } from '../types/blackwing';
 import { Bo7AllToolsUpgraderPanel } from './Bo7AllToolsUpgraderPanel';
 
@@ -273,7 +273,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
   const [backupResult, setBackupResult] = useState<BackupScriptResponse | null>(null);
 
   useEffect(() => {
-    fetch('/api/bo7-tools/presets')
+    station2Fetch('/api/bo7-tools/presets')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.presets) setPresets(data.presets);
@@ -303,7 +303,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
     setBusy(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/bo7-tools/build-mod', {
+      const res = await station2Fetch('/api/bo7-tools/build-mod', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ modName, hostMap, maxPlayers, rules }),
@@ -323,7 +323,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
     setBusy(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/bo7-tools/download-mod-zip', {
+      const res = await station2Fetch('/api/bo7-tools/download-mod-zip', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ modName, hostMap, maxPlayers, rules }),
@@ -358,7 +358,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
         const res = await signInWithGoogleDrive();
         token = res.accessToken;
       }
-      const res = await fetch('/api/drive/upload-package', {
+      const res = await station2Fetch('/api/drive/upload-package', {
         method: 'POST',
         headers: getStation2AuthHeaders({
           'Content-Type': 'application/json',
@@ -399,7 +399,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
         .split(/[\r\n,]+/)
         .map((s) => s.trim())
         .filter(Boolean);
-      const res = await fetch('/api/bo7-tools/check-32-slot', {
+      const res = await station2Fetch('/api/bo7-tools/check-32-slot', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ packNames }),
@@ -418,7 +418,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
     setBusy(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/bo7-tools/plan-zone-build', {
+      const res = await station2Fetch('/api/bo7-tools/plan-zone-build', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -445,7 +445,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
     setBusy(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/bo7-tools/lint-fix', {
+      const res = await station2Fetch('/api/bo7-tools/lint-fix', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -467,7 +467,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
     setBusy(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/bo7-tools/validate-havok-cast', {
+      const res = await station2Fetch('/api/bo7-tools/validate-havok-cast', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ payload: overrideJson ?? havokInput }),
@@ -486,7 +486,7 @@ export function Bo7ToolsWorkbench({ state }: { state: WorkspaceState }) {
     setBusy(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/bo7-tools/backup-script', {
+      const res = await station2Fetch('/api/bo7-tools/backup-script', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({

@@ -89,8 +89,8 @@ export const PcBridgeWindowsWizardPanel: React.FC<PcBridgeWindowsWizardPanelProp
   const loadWizardStatus = useCallback(async () => {
     try {
       const [statusRes, auditRes] = await Promise.all([
-        fetch('/api/command-center/pc/wizard/status', { headers: { Accept: 'application/json' } }),
-        fetch('/api/command-center/pc/wizard/audit', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/command-center/pc/wizard/status', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/command-center/pc/wizard/audit', { headers: { Accept: 'application/json' } }),
       ]);
       if (statusRes.ok) {
         const json = (await statusRes.json()) as WizardStatusSnapshot;
@@ -115,7 +115,7 @@ export const PcBridgeWindowsWizardPanel: React.FC<PcBridgeWindowsWizardPanelProp
 
   const loadManifest = useCallback(async () => {
     try {
-      const res = await fetch('/api/command-center/pc/wizard/manifest', {
+      const res = await station2Fetch('/api/command-center/pc/wizard/manifest', {
         headers: { Accept: 'application/json' },
       });
       if (res.ok) {
@@ -139,7 +139,7 @@ export const PcBridgeWindowsWizardPanel: React.FC<PcBridgeWindowsWizardPanelProp
     if (!activeE2e || activeE2e.completed) return;
     const poll = window.setInterval(async () => {
       try {
-        const res = await fetch(`/api/command-center/pc/wizard/e2e-test/${encodeURIComponent(activeE2e.commandId)}`, {
+        const res = await station2Fetch(`/api/command-center/pc/wizard/e2e-test/${encodeURIComponent(activeE2e.commandId)}`, {
           headers: { Accept: 'application/json' },
         });
         if (!res.ok) return;

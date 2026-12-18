@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   Upload,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 interface PreflightCheckItem {
   id: string;
@@ -123,7 +123,7 @@ export const DeploymentHealthPanel: React.FC = () => {
 
   async function refreshStatus() {
     try {
-      const res = await fetch('/api/deploy/status', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/deploy/status', { headers: { Accept: 'application/json' } });
       if (res.ok) {
         const data = (await res.json()) as DeployStatusPayload;
         setStatus(data);
@@ -141,7 +141,7 @@ export const DeploymentHealthPanel: React.FC = () => {
     setBusyAction('preflight');
     setFeedback(null);
     try {
-      const res = await fetch('/api/deploy/preflight', {
+      const res = await station2Fetch('/api/deploy/preflight', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({}),
@@ -170,7 +170,7 @@ export const DeploymentHealthPanel: React.FC = () => {
     setBusyAction('routes');
     setFeedback(null);
     try {
-      const res = await fetch('/api/deploy/verify-routes', {
+      const res = await station2Fetch('/api/deploy/verify-routes', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({}),
@@ -199,7 +199,7 @@ export const DeploymentHealthPanel: React.FC = () => {
     setBusyAction('rollback');
     setFeedback(null);
     try {
-      const res = await fetch('/api/station2/upgrades/rollback', {
+      const res = await station2Fetch('/api/station2/upgrades/rollback', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -230,7 +230,7 @@ export const DeploymentHealthPanel: React.FC = () => {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text) as Record<string, unknown>;
-      const res = await fetch('/api/deploy/backup/restore', {
+      const res = await station2Fetch('/api/deploy/backup/restore', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(parsed),
@@ -263,7 +263,7 @@ export const DeploymentHealthPanel: React.FC = () => {
     setBusyAction('auto-policy');
     setFeedback(null);
     try {
-      const res = await fetch('/api/station2/upgrades/auto-policy', {
+      const res = await station2Fetch('/api/station2/upgrades/auto-policy', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ enabled: nextEnabled }),
@@ -290,7 +290,7 @@ export const DeploymentHealthPanel: React.FC = () => {
     setBusyAction('auto-run');
     setFeedback(null);
     try {
-      const res = await fetch('/api/station2/upgrades/auto-run', {
+      const res = await station2Fetch('/api/station2/upgrades/auto-run', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({}),

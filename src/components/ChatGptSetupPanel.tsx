@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 type ExternalScope = 'read:progress' | 'write:messages' | 'submit:tasks' | 'sync:reports';
 
@@ -78,7 +78,7 @@ export const ChatGptSetupPanel: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/production/integrations/tokens', {
+      const res = await station2Fetch('/api/production/integrations/tokens', {
         headers: getStation2AuthHeaders({ Accept: 'application/json' }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -124,7 +124,7 @@ export const ChatGptSetupPanel: React.FC = () => {
     setError(null);
     setNewlyCreatedToken(null);
     try {
-      const res = await fetch('/api/production/integrations/tokens', {
+      const res = await station2Fetch('/api/production/integrations/tokens', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -154,7 +154,7 @@ export const ChatGptSetupPanel: React.FC = () => {
   async function handleRevoke(tokenId: string) {
     setError(null);
     try {
-      const res = await fetch(`/api/production/integrations/tokens/${encodeURIComponent(tokenId)}`, {
+      const res = await station2Fetch(`/api/production/integrations/tokens/${encodeURIComponent(tokenId)}`, {
         method: 'DELETE',
         headers: getStation2AuthHeaders({ Accept: 'application/json' }),
       });
@@ -179,7 +179,7 @@ export const ChatGptSetupPanel: React.FC = () => {
         ? { Authorization: `Bearer ${newlyCreatedToken}`, 'Content-Type': 'application/json' }
         : getStation2AuthHeaders({ 'Content-Type': 'application/json' });
 
-      const progRes = await fetch('/api/external/chatgpt/progress', { headers: authHeaders });
+      const progRes = await station2Fetch('/api/external/chatgpt/progress', { headers: authHeaders });
       const progData = (await progRes.json().catch(() => ({}))) as {
         ok?: boolean;
         error?: string;
@@ -192,7 +192,7 @@ export const ChatGptSetupPanel: React.FC = () => {
         return;
       }
 
-      const msgRes = await fetch('/api/external/chatgpt/messages', {
+      const msgRes = await station2Fetch('/api/external/chatgpt/messages', {
         method: 'POST',
         headers: authHeaders,
         body: JSON.stringify({

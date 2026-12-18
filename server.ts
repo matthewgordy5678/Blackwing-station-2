@@ -171,6 +171,7 @@ import {
   UniversalToolRegistryEngine,
   type BrowserEditorAssetId,
 } from './server/universalToolRegistryEngine.ts';
+import { M12ReleaseOpsEngine } from './server/m12ReleaseOpsEngine.ts';
 import {
   INITIAL_AGENT_HEARTBEATS,
   INITIAL_COMPILER_FAILURES,
@@ -10275,6 +10276,7 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
   const blockerSuite = new BlockerResolutionSuiteEngine(dataDir);
   const majorIntegration = new MajorIntegrationEngine(dataDir);
   const toolRegistry = new UniversalToolRegistryEngine(dataDir);
+  const m12Ops = new M12ReleaseOpsEngine(dataDir);
 
   function buildMilestone10WorkforceView() {
     const meshSnap = aiMeshHub.getSnapshot();
@@ -11327,6 +11329,83 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
       freeDiskGb: ctx.firstDiskFreeGb,
     });
     return res.status(run.ok ? 200 : 422).json(run);
+  });
+
+  // ── MILESTONE 12/13 RELEASE, SIGNAL BREACH, ASSET LIBRARY & CODEX 22 OPS ──
+  app.get('/api/m12-ops/overview', (_req, res) => {
+    const ctx = buildRegistryContext();
+    return res.json({
+      ok: true,
+      ...m12Ops.getOverview({
+        pcBridgeConnected: ctx.pcBridgeConnected,
+        pcBridgeHost: ctx.pcBridgeHost,
+        onlineAgentsCount: ctx.onlineAgentsCount,
+        registeredAgentsCount: ctx.registeredAgentsCount,
+        pendingApprovalsCount: ctx.pendingApprovalsCount,
+        drives: ctx.drivesSummary,
+      }),
+    });
+  });
+
+  app.get('/api/m12-ops/releases/:trackId/download', (req, res) => {
+    const trackId = String(req.params.trackId ?? '').trim();
+    const pkg = m12Ops.buildReleaseTrackZip(trackId);
+    if (!pkg.ok) return res.status(pkg.statusCode).json(pkg);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${pkg.fileName}"`);
+    res.setHeader('X-Content-SHA256', pkg.sha256);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(pkg.buffer);
+  });
+
+  app.post('/api/m12-ops/graphics/dedup-preview', requireWriteAuth, (_req, res) => {
+    const plan = m12Ops.generateCodex22DedupPreview();
+    return res.json({ ok: true, plan });
+  });
+
+  app.post('/api/m12-ops/workforce/renew-nexus-grant', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Station 2 Owner';
+    return res.json(m12Ops.renewNexusGrant(actor));
+  });
+
+  app.post('/api/m12-ops/performance/rtx3060-capture', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = m12Ops.recordRtx3060Capture({
+      renderer: typeof body.renderer === 'string' ? body.renderer : 'rtx_3060_vulkan',
+      avgFps: Number(body.avgFps),
+      onePercentLowFps: Number(body.onePercentLowFps),
+      frameTimeMs: Number(body.frameTimeMs || 0),
+      gpuUtilPct: Number(body.gpuUtilPct || 0),
+      vramGb: Number(body.vramGb || 0),
+      cpuUtilPct: Number(body.cpuUtilPct || 0),
+      ramGb: Number(body.ramGb || 0),
+      triangles: Number(body.triangles || 0),
+      drawCalls: Number(body.drawCalls || 0),
+      enemyCount: Number(body.enemyCount || 0),
+      mapLoadMs: typeof body.mapLoadMs === 'number' ? body.mapLoadMs : undefined,
+      navBakeMs: typeof body.navBakeMs === 'number' ? body.navBakeMs : undefined,
+      materialGenMs: typeof body.materialGenMs === 'number' ? body.materialGenMs : undefined,
+      cacheHitPct: typeof body.cacheHitPct === 'number' ? body.cacheHitPct : undefined,
+    });
+    if (!result.ok) return res.status(result.statusCode).json(result);
+    return res.status(201).json(result);
+  });
+
+  app.post('/api/m12-ops/collaboration/handoff', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = m12Ops.requestLaneHandoff(
+      typeof body.laneId === 'string' ? body.laneId : '',
+      typeof body.handoffTarget === 'string' ? body.handoffTarget : '',
+      typeof body.note === 'string' ? body.note : '',
+    );
+    if (!result.ok) return res.status(result.statusCode).json(result);
+    return res.json(result);
+  });
+
+  app.post('/api/m12-ops/evidence/daily-summary', requireWriteAuth, (_req, res) => {
+    const pcSnap = commandCenter.getRemotePcSnapshot();
+    const summary = m12Ops.assembleDailySummary(pcSnap.connected);
+    return res.status(201).json({ ok: true, summary });
   });
 
   return app;

@@ -17,7 +17,7 @@ import {
   getCachedDriveToken,
   signInWithGoogleDrive,
 } from '../services/googleDriveAuth';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 interface FreeModelSlot {
   model: string;
@@ -137,7 +137,7 @@ export function CodePatcherView() {
 
   async function refreshModelStatus() {
     try {
-      const res = await fetch('/api/gemini/status', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/gemini/status', { headers: { Accept: 'application/json' } });
       if (res.ok) {
         const data = (await res.json()) as GeminiStatusPayload;
         setGeminiStatus(data);
@@ -149,7 +149,7 @@ export function CodePatcherView() {
 
   async function loadSyncedDriveAnalysis(applyToView = false) {
     try {
-      const res = await fetch('/api/drive/synced-analysis', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/drive/synced-analysis', { headers: { Accept: 'application/json' } });
       if (!res.ok) return;
       const data = (await res.json()) as {
         synced: boolean;
@@ -219,7 +219,7 @@ export function CodePatcherView() {
 
     try {
       if (deterministicOnly) {
-        const res = await fetch('/api/doctor/analyze', {
+        const res = await station2Fetch('/api/doctor/analyze', {
           method: 'POST',
           headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ filename, content }),
@@ -240,7 +240,7 @@ export function CodePatcherView() {
           analysis: data,
         });
       } else {
-        const res = await fetch('/api/gemini/patch', {
+        const res = await station2Fetch('/api/gemini/patch', {
           method: 'POST',
           headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
@@ -304,7 +304,7 @@ export function CodePatcherView() {
         const authResult = await signInWithGoogleDrive();
         token = authResult.accessToken;
       }
-      const res = await fetch('/api/drive/upload', {
+      const res = await station2Fetch('/api/drive/upload', {
         method: 'POST',
         headers: getStation2AuthHeaders({
           'Content-Type': 'application/json',

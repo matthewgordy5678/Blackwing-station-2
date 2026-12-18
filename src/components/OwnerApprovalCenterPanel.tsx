@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 interface ApprovalRequestRecord {
   id: string;
@@ -116,7 +116,7 @@ export const OwnerApprovalCenterPanel: React.FC = () => {
 
   const loadApprovals = useCallback(async () => {
     try {
-      const res = await fetch('/api/command-center/approvals', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/command-center/approvals', { headers: { Accept: 'application/json' } });
       if (res.ok) {
         const snap = (await res.json()) as ApprovalCenterSnapshot;
         setData(snap);
@@ -148,7 +148,7 @@ export const OwnerApprovalCenterPanel: React.FC = () => {
     setNotice(null);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/command-center/approvals/lease/renew', {
+      const res = await station2Fetch('/api/command-center/approvals/lease/renew', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -178,7 +178,7 @@ export const OwnerApprovalCenterPanel: React.FC = () => {
     setNotice(null);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/command-center/approvals/lease/revoke', {
+      const res = await station2Fetch('/api/command-center/approvals/lease/revoke', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ reason: 'Owner revoked 7-day offline lease from Owner Approval Center' }),
@@ -202,7 +202,7 @@ export const OwnerApprovalCenterPanel: React.FC = () => {
     setNotice(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/command-center/approvals/${encodeURIComponent(approvalId)}/decide`, {
+      const res = await station2Fetch(`/api/command-center/approvals/${encodeURIComponent(approvalId)}/decide`, {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ decision }),
@@ -226,7 +226,7 @@ export const OwnerApprovalCenterPanel: React.FC = () => {
     setNotice(null);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/command-center/approvals/batch-decide', {
+      const res = await station2Fetch('/api/command-center/approvals/batch-decide', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -266,7 +266,7 @@ export const OwnerApprovalCenterPanel: React.FC = () => {
     setNotice(null);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/ai-mesh/emergency-stop', {
+      const res = await station2Fetch('/api/ai-mesh/emergency-stop', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ active: true, reason: 'Owner triggered Emergency Stop from Approval Center' }),

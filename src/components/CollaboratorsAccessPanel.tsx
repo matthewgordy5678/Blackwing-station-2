@@ -14,7 +14,7 @@ import {
   deleteCollaboratorGrantFromFirestore,
   syncCollaboratorGrantToFirestore,
 } from '../services/firestorePersistence';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 interface CollaboratorItem {
   email: string;
@@ -54,7 +54,7 @@ export const CollaboratorsAccessPanel: React.FC<CollaboratorsAccessPanelProps> =
   async function loadCollaborators() {
     setLoading(true);
     try {
-      const res = await fetch('/api/collaborators', {
+      const res = await station2Fetch('/api/collaborators', {
         headers: getStation2AuthHeaders({ Accept: 'application/json' }),
       });
       if (res.ok) {
@@ -93,7 +93,7 @@ export const CollaboratorsAccessPanel: React.FC<CollaboratorsAccessPanelProps> =
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/collaborators', {
+      const res = await station2Fetch('/api/collaborators', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -148,7 +148,7 @@ export const CollaboratorsAccessPanel: React.FC<CollaboratorsAccessPanelProps> =
     try {
       const nextRole = patch.role ?? item.role;
       const nextActive = patch.active !== undefined ? patch.active : item.active;
-      const res = await fetch('/api/collaborators', {
+      const res = await station2Fetch('/api/collaborators', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -195,7 +195,7 @@ export const CollaboratorsAccessPanel: React.FC<CollaboratorsAccessPanelProps> =
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/collaborators/${encodeURIComponent(email)}`, {
+      const res = await station2Fetch(`/api/collaborators/${encodeURIComponent(email)}`, {
         method: 'DELETE',
         headers: getStation2AuthHeaders(),
       });

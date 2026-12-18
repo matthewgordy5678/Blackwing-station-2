@@ -83,10 +83,10 @@ export const UnifiedOwnerCommandBar: React.FC<UnifiedOwnerCommandBarProps> = ({
   const loadCompactSummary = useCallback(async () => {
     try {
       const [meshRes, apprRes, syncRes, fcRes] = await Promise.all([
-        fetch('/api/ai-mesh/snapshot', { headers: { Accept: 'application/json' } }),
-        fetch('/api/command-center/approvals', { headers: { Accept: 'application/json' } }),
-        fetch('/api/command-center/hub-sync', { headers: { Accept: 'application/json' } }),
-        fetch('/api/command-center/forecast', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/ai-mesh/snapshot', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/command-center/approvals', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/command-center/hub-sync', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/command-center/forecast', { headers: { Accept: 'application/json' } }),
       ]);
       const mesh = meshRes.ok ? ((await meshRes.json()) as {
         emergencyStopped?: boolean;

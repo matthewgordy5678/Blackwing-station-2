@@ -3,6 +3,7 @@ import { FPS_BASELINE } from '../data/blackwingData';
 import type { WorkspaceState } from '../types/blackwing';
 import { calculateFpsProjection } from '../utils/triageLogic';
 import { SmartFpsBottleneckPanel } from './ReliabilitySuitePanels';
+import { station2Fetch } from '../services/station2Session';
 
 interface PerformanceViewProps {
   state: WorkspaceState;
@@ -26,7 +27,7 @@ export function PerformanceView({
 
   useEffect(() => {
     let active = true;
-    fetch('/api/milestone10/overview', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/milestone10/overview', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((json: {
         ok?: boolean;

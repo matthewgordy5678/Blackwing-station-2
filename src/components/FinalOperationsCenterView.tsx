@@ -20,7 +20,7 @@ import {
   Target,
   Upload,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 import {
   clearExpiredDriveToken,
   getCachedDriveToken,
@@ -145,16 +145,16 @@ export const FinalOperationsCenterView: React.FC = () => {
     setLoading(true);
     try {
       const [soR, mdR, rdR, fmR, rosR, cgR, pcR, onR, ihR, auR] = await Promise.all([
-        fetch('/api/command-center/spec-ops').then((r) => (r.ok ? r.json() : null)),
-        fetch('/api/command-center/menu-designs').then((r) => (r.ok ? r.json() : null)),
-        fetch('/api/command-center/readiness-dashboard').then((r) => (r.ok ? r.json() : null)),
-        fetch('/api/command-center/future-modes').then((r) => (r.ok ? r.json() : null)),
-        fetch('/api/ai-mesh/agents/roster').then((r) => (r.ok ? r.json() : null)),
-        fetch('/api/command-center/chatgpt/verification').then((r) => (r.ok ? r.json() : null)),
-        fetch('/api/command-center/pc/verification').then((r) => (r.ok ? r.json() : null)),
-        fetch('/api/command-center/owner-notifications').then((r) => (r.ok ? r.json() : null)),
-        fetch('/api/command-center/independent-host/status').then((r) => (r.ok ? r.json() : null)),
-        fetch('/api/command-center/integration-audit').then((r) => (r.ok ? r.json() : null)),
+        station2Fetch('/api/command-center/spec-ops').then((r) => (r.ok ? r.json() : null)),
+        station2Fetch('/api/command-center/menu-designs').then((r) => (r.ok ? r.json() : null)),
+        station2Fetch('/api/command-center/readiness-dashboard').then((r) => (r.ok ? r.json() : null)),
+        station2Fetch('/api/command-center/future-modes').then((r) => (r.ok ? r.json() : null)),
+        station2Fetch('/api/ai-mesh/agents/roster').then((r) => (r.ok ? r.json() : null)),
+        station2Fetch('/api/command-center/chatgpt/verification').then((r) => (r.ok ? r.json() : null)),
+        station2Fetch('/api/command-center/pc/verification').then((r) => (r.ok ? r.json() : null)),
+        station2Fetch('/api/command-center/owner-notifications').then((r) => (r.ok ? r.json() : null)),
+        station2Fetch('/api/command-center/independent-host/status').then((r) => (r.ok ? r.json() : null)),
+        station2Fetch('/api/command-center/integration-audit').then((r) => (r.ok ? r.json() : null)),
       ]);
       if (soR) setSpecOps(soR);
       if (mdR) setMenuDesigns(mdR);
@@ -182,7 +182,7 @@ export const FinalOperationsCenterView: React.FC = () => {
     if (!newMissionTitle.trim() || !newMissionMapId.trim()) return;
     setBusyAction('add-mission');
     try {
-      const res = await fetch('/api/command-center/spec-ops/missions', {
+      const res = await station2Fetch('/api/command-center/spec-ops/missions', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -217,7 +217,7 @@ export const FinalOperationsCenterView: React.FC = () => {
         token = authRes.accessToken;
         setDriveToken(token);
       }
-      const res = await fetch('/api/command-center/menu-designs/drive-search', {
+      const res = await station2Fetch('/api/command-center/menu-designs/drive-search', {
         method: 'POST',
         headers: getStation2AuthHeaders({
           'Content-Type': 'application/json',
@@ -253,7 +253,7 @@ export const FinalOperationsCenterView: React.FC = () => {
     setErrorMsg(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/command-center/menu-designs/import-from-drive', {
+      const res = await station2Fetch('/api/command-center/menu-designs/import-from-drive', {
         method: 'POST',
         headers: getStation2AuthHeaders({
           'Content-Type': 'application/json',
@@ -289,7 +289,7 @@ export const FinalOperationsCenterView: React.FC = () => {
         reader.onerror = () => reject(new Error('Failed reading image file.'));
         reader.readAsDataURL(file);
       });
-      const res = await fetch('/api/command-center/menu-designs/import-from-drive', {
+      const res = await station2Fetch('/api/command-center/menu-designs/import-from-drive', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -312,7 +312,7 @@ export const FinalOperationsCenterView: React.FC = () => {
   }
 
   async function handleToggleMenuCheck(slotId: string, checkId: string) {
-    const res = await fetch(`/api/command-center/menu-designs/${encodeURIComponent(slotId)}`, {
+    const res = await station2Fetch(`/api/command-center/menu-designs/${encodeURIComponent(slotId)}`, {
       method: 'PATCH',
       headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ toggleChecklistId: checkId }),
@@ -332,7 +332,7 @@ export const FinalOperationsCenterView: React.FC = () => {
     setErrorMsg(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/ai-mesh/agents/discover', {
+      const res = await station2Fetch('/api/ai-mesh/agents/discover', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -364,7 +364,7 @@ export const FinalOperationsCenterView: React.FC = () => {
     setErrorMsg(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/command-center/recovery/run', {
+      const res = await station2Fetch('/api/command-center/recovery/run', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ maxLockAgeMinutes: 30 }),
@@ -382,7 +382,7 @@ export const FinalOperationsCenterView: React.FC = () => {
   }
 
   async function handleAckOwnerNotif(id: string) {
-    const res = await fetch(`/api/command-center/owner-notifications/${encodeURIComponent(id)}/ack`, {
+    const res = await station2Fetch(`/api/command-center/owner-notifications/${encodeURIComponent(id)}/ack`, {
       method: 'POST',
       headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
     });
@@ -397,7 +397,7 @@ export const FinalOperationsCenterView: React.FC = () => {
     setErrorMsg(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/command-center/handoff/final-dispatch', {
+      const res = await station2Fetch('/api/command-center/handoff/final-dispatch', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({

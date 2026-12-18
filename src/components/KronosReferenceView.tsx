@@ -13,7 +13,7 @@ import {
   generateMergedF7MenuLua,
   type KronosCompatCheckResult,
 } from '../../compiler_tools/kronosCompatibilityEngine';
-import { getStation2AuthHeaders, notifyStation2AuthRequired } from '../services/station2Session';
+import { getStation2AuthHeaders, notifyStation2AuthRequired, station2Fetch } from '../services/station2Session';
 
 interface KronosReferenceViewProps {
   state: WorkspaceState;
@@ -43,7 +43,7 @@ export function KronosReferenceView({
   async function runExecutableKronosAudit() {
     setAuditing(true);
     try {
-      const res = await fetch('/api/kronos/compat-audit', {
+      const res = await station2Fetch('/api/kronos/compat-audit', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ hostMap: 'zm_sat_firefly', collisionTileCount: 4, collisionF3Flag: 1 }),

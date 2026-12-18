@@ -19,6 +19,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { station2Fetch } from '../services/station2Session';
+import { M12ReleaseOpsPanel } from './M12ReleaseOpsPanel';
 
 interface ToolConfigField {
   key: string;
@@ -225,7 +226,7 @@ interface MajorIntegrationOverview {
 }
 
 export const UnifiedDevEnvironmentPanel: React.FC = () => {
-  const [subTab, setSubTab] = useState<'registry' | 'pipeline' | 'editors' | 'discovery' | 'integration'>('registry');
+  const [subTab, setSubTab] = useState<'m12ops' | 'registry' | 'pipeline' | 'editors' | 'discovery' | 'integration'>('m12ops');
   const [deptFilter, setDeptFilter] = useState<string>('all');
   const [registry, setRegistry] = useState<ToolRegistryOverview | null>(null);
   const [integration, setIntegration] = useState<MajorIntegrationOverview | null>(null);
@@ -249,8 +250,8 @@ export const UnifiedDevEnvironmentPanel: React.FC = () => {
   const loadAll = useCallback(async () => {
     try {
       const [regRes, intRes] = await Promise.all([
-        fetch('/api/tool-registry/overview', { headers: { Accept: 'application/json' } }),
-        fetch('/api/integration/overview', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/tool-registry/overview', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/integration/overview', { headers: { Accept: 'application/json' } }),
       ]);
       if (regRes.ok) {
         const regJson = (await regRes.json()) as ToolRegistryOverview & { ok?: boolean };
@@ -643,7 +644,8 @@ export const UnifiedDevEnvironmentPanel: React.FC = () => {
         <div className="flex flex-wrap gap-1.5">
           {(
             [
-              { id: 'registry', label: 'Universal Tool Registry (12 Depts)', icon: Wrench },
+              { id: 'm12ops', label: 'M12 / M13, Signal Breach & Assets', icon: Sparkles },
+              { id: 'registry', label: 'Universal Tool Registry (16 Tools)', icon: Wrench },
               { id: 'pipeline', label: '8-Stage Map Pipeline', icon: GitBranch },
               { id: 'editors', label: 'Browser-Native Editors (4)', icon: Code2 },
               { id: 'discovery', label: 'Read-Only Discovery', icon: FolderSearch },
@@ -681,6 +683,9 @@ export const UnifiedDevEnvironmentPanel: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* SUB-TAB 0: M12 / M13 RELEASE, SIGNAL BREACH, ASSET LIBRARY & FINAL AUDIT */}
+      {subTab === 'm12ops' && <M12ReleaseOpsPanel />}
 
       {/* SUB-TAB 1: UNIVERSAL TOOL REGISTRY */}
       {subTab === 'registry' && (

@@ -19,7 +19,7 @@ import {
   Volume2,
   Wrench,
 } from 'lucide-react';
-import { getStation2AuthHeaders } from '../services/station2Session';
+import { getStation2AuthHeaders, station2Fetch } from '../services/station2Session';
 
 type MapMode = 'zombies' | 'extinction';
 type OfflineSubsystemStatus = 'not_started' | 'in_progress' | 'offline_validated' | 'blocked';
@@ -219,7 +219,7 @@ export const MapReadinessCenter: React.FC<MapReadinessCenterProps> = ({
 
   const loadMaps = useCallback(async () => {
     try {
-      const res = await fetch('/api/command-center/maps', { headers: { Accept: 'application/json' } });
+      const res = await station2Fetch('/api/command-center/maps', { headers: { Accept: 'application/json' } });
       if (res.ok) {
         const data = (await res.json()) as { maps?: HydratedMapRecord[] };
         if (Array.isArray(data.maps)) {
@@ -279,7 +279,7 @@ export const MapReadinessCenter: React.FC<MapReadinessCenterProps> = ({
     setNotice(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(
+      const res = await station2Fetch(
         `/api/command-center/maps/${encodeURIComponent(map.id)}/subsystems/${encodeURIComponent(subKey)}`,
         {
           method: 'PATCH',
@@ -312,7 +312,7 @@ export const MapReadinessCenter: React.FC<MapReadinessCenterProps> = ({
     setErrorMsg(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/command-center/maps/sync', {
+      const res = await station2Fetch('/api/command-center/maps/sync', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -352,7 +352,7 @@ export const MapReadinessCenter: React.FC<MapReadinessCenterProps> = ({
     setErrorMsg(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/command-center/maps/${encodeURIComponent(mapId)}/rollback`, {
+      const res = await station2Fetch(`/api/command-center/maps/${encodeURIComponent(mapId)}/rollback`, {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ snapshotId }),
@@ -383,7 +383,7 @@ export const MapReadinessCenter: React.FC<MapReadinessCenterProps> = ({
     setNotice(null);
     try {
       const fpsVal = Number(liveMeasuredFps);
-      const res = await fetch('/api/command-center/maps/sync', {
+      const res = await station2Fetch('/api/command-center/maps/sync', {
         method: 'POST',
         headers: getStation2AuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({

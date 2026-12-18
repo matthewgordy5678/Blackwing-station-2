@@ -136,13 +136,13 @@ export const ToolDoctorCenterView: React.FC<ToolDoctorCenterViewProps> = ({
   const [showAll12Blockers, setShowAll12Blockers] = useState(false);
 
   const loadBlockerDiagnostics = () => {
-    fetch('/api/blockers/diagnostics', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/blockers/diagnostics', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: (typeof blockerDiagData & { ok?: boolean }) | null) => {
         if (data?.ok) setBlockerDiagData(data);
       })
       .catch(() => {});
-    fetch('/api/blockers/solve-kit/audit', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/blockers/solve-kit/audit', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { ok?: boolean; audit?: typeof solverAudit } | null) => {
         if (data?.ok && data.audit) setSolverAudit(data.audit);
@@ -152,19 +152,19 @@ export const ToolDoctorCenterView: React.FC<ToolDoctorCenterViewProps> = ({
 
   useEffect(() => {
     loadBlockerDiagnostics();
-    fetch('/api/tool-doctor/audit', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/tool-doctor/audit', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { tools?: ToolDoctorEntry[] } | null) => {
         if (data?.tools) setTools(data.tools);
       })
       .catch(() => {});
-    fetch('/api/command-center/pc', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/command-center/pc', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { pc?: typeof pcHw } | null) => {
         if (data?.pc) setPcHw(data.pc);
       })
       .catch(() => {});
-    fetch('/api/state', { headers: { Accept: 'application/json' } })
+    station2Fetch('/api/state', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { state?: { blockers?: typeof openBlockers } } | null) => {
         if (data?.state?.blockers) {

@@ -94,6 +94,37 @@ interface ReadyToPlayPayload {
   };
 }
 
+interface M12ReleaseTrack {
+  id: 'bo7_survival_reconciled' | 'extinction_prototype' | 'muse_m12_standalone' | 'signal_breach_m13';
+  title: string;
+  category: string;
+  version: string;
+  statusBadge: string;
+  upstreamVerifiedSha256: string;
+  downloadUrl: string;
+  downloadFileName: string;
+  rollbackPackages: Array<{ id: string; label: string; version: string; downloadUrl: string }>;
+  installPreview: string;
+  requirements: string[];
+  knownBugs: string[];
+  playtestChecklist: string[];
+  verificationEvidence: string;
+}
+
+interface M12OpsReadyPayload {
+  deployedRevision: string;
+  milestone12And13: {
+    primaryRelease: string;
+    verifiedM12Sha256: string;
+    rollbackVersionsPreserved: string[];
+    regressionChecksImported: { total: number; passed: number; failed: number; source: string };
+    godotEnginesTrackedSeparately: Array<{ version: string; role: string; status: string }>;
+    standaloneMaps4: Array<{ id: string; name: string; milestone: string; status: string }>;
+    milestone13Tracking: { targetMapId: string; progressPct: number; status: string; nextGate: string };
+  };
+  readyToPlay4Tracks: M12ReleaseTrack[];
+}
+
 interface ReadyToPlayViewProps {
   onNavigateDepartment: (dept: 'settings' | 'remote' | 'agents' | 'compiler' | 'chats') => void;
 }
@@ -101,6 +132,7 @@ interface ReadyToPlayViewProps {
 export const ReadyToPlayView: React.FC<ReadyToPlayViewProps> = ({ onNavigateDepartment }) => {
   const [data, setData] = useState<ReadyToPlayPayload | null>(null);
   const [integration, setIntegration] = useState<IntegrationReadySnapshot | null>(null);
+  const [m12Ops, setM12Ops] = useState<M12OpsReadyPayload | null>(null);
   const [selectedCandidateId, setSelectedCandidateId] = useState<string>('bw_survival_original');
   const [selectedMode, setSelectedMode] = useState<string>('Extinction-Style Survival (Solo Private)');
   const [artifactHash, setArtifactHash] = useState<string>('');
@@ -109,7 +141,7 @@ export const ReadyToPlayView: React.FC<ReadyToPlayViewProps> = ({ onNavigateDepa
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Real Playtest Evidence Recorder form state
-  const [ptBuildId, setPtBuildId] = useState<string>('bw_survival_2839b_beta');
+  const [ptBuildId, setPtBuildId] = useState<string>('muse_m12_standalone');
   const [ptMapId, setPtMapId] = useState<string>('bw_outpost_extinction');
   const [ptMode, setPtMode] = useState<string>('Alien Survival (Solo)');
   const [ptAvgFps, setPtAvgFps] = useState<string>('');
@@ -120,9 +152,10 @@ export const ReadyToPlayView: React.FC<ReadyToPlayViewProps> = ({ onNavigateDepa
 
   const loadReady = useCallback(async () => {
     try {
-      const [res, intRes] = await Promise.all([
-        fetch('/api/autonomous-ops/ready-to-play', { headers: { Accept: 'application/json' } }),
-        fetch('/api/integration/overview', { headers: { Accept: 'application/json' } }),
+      const [res, intRes, m12Res] = await Promise.all([
+        station2Fetch('/api/autonomous-ops/ready-to-play', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/integration/overview', { headers: { Accept: 'application/json' } }),
+        station2Fetch('/api/m12-ops/overview', { headers: { Accept: 'application/json' } }),
       ]);
       if (res.ok) {
         const json = (await res.json()) as ReadyToPlayPayload & { ok?: boolean };
@@ -136,6 +169,10 @@ export const ReadyToPlayView: React.FC<ReadyToPlayViewProps> = ({ onNavigateDepa
       if (intRes.ok) {
         const intJson = (await intRes.json()) as IntegrationReadySnapshot & { ok?: boolean };
         if (intJson.ok) setIntegration(intJson);
+      }
+      if (m12Res.ok) {
+        const m12Json = (await m12Res.json()) as M12OpsReadyPayload & { ok?: boolean };
+        if (m12Json.ok) setM12Ops(m12Json);
       }
     } catch {
       // keep existing
@@ -346,12 +383,15 @@ export const ReadyToPlayView: React.FC<ReadyToPlayViewProps> = ({ onNavigateDepa
       <section className="rounded-xl border border-[var(--bw-border)] bg-[var(--bw-surface)] p-4 sm:p-5 space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h1 className="font-display text-xl font-bold text-[var(--bw-text)] flex items-center gap-2">
+            <h1 className="font-display text-xl font-bold text-[var(--bw-text)] flex flex-wrap items-center gap-2">
               <Gamepad2 className="h-5 w-5 text-orange-500 shrink-0" />
-              <span>Ready to Play — Live Playtest &amp; Rollback Hub</span>
+              <span>Ready to Play — M12 Beta, Survival &amp; Rollback Hub</span>
+              <span className="rounded border border-orange-500/40 bg-orange-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-orange-500">
+                {m12Ops?.deployedRevision ?? 'station2-2.10.0-m12-ops'}
+              </span>
             </h1>
             <p className="mt-1 text-xs text-[var(--bw-muted)]">
-              Hub feature development is paused. Today&apos;s priority: Original Extinction-Style Survival Map &amp; Functional In-Game Main Menu.
+              Muse Milestone 12 Windows Beta is active (901/901 regression checks; M11 &amp; M9 rollbacks kept) alongside reconciled BO7 Survival, Extinction Prototype &amp; Signal Breach M13.
             </p>
           </div>
           <button
@@ -690,83 +730,123 @@ export const ReadyToPlayView: React.FC<ReadyToPlayViewProps> = ({ onNavigateDepa
         )}
       </section>
 
-      {/* Reconciled Beta Downloads (Playable / Untested / Blocked Separation) */}
+      {/* 4 Strictly Separated Release Tracks + Blocked Native BO7 Loader */}
       <section className="rounded-xl border border-[var(--bw-border)] bg-[var(--bw-surface)] p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-[var(--bw-text)] flex items-center gap-2">
               <Download className="h-4 w-4 text-orange-500" />
-              <span>Reconciled Beta Packages &amp; Honest Playability Badges</span>
+              <span>Ready to Play — 4 Separated Release Tracks (Muse M12 Primary + Rollbacks)</span>
             </h2>
             <p className="text-xs text-[var(--bw-muted)] mt-0.5">
-              Strict separation of offline compilation vs. live Windows PC playability.
+              Strict separation: Muse M12 Standalone (replaces M9 as primary; M11 &amp; M9 preserved as rollbacks), BO7 Survival Reconciled, Extinction Prototype, and Signal Breach M13.
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5 font-mono text-[10px] font-bold uppercase">
-            <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-emerald-500">Playable = Live Verified</span>
-            <span className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-amber-500">Untested = Compiled Offline</span>
+            <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-emerald-500">Live Verified = PC Proven</span>
+            <span className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-amber-500">Windows Test Pending</span>
             <span className="rounded border border-red-500/40 bg-red-500/10 px-2 py-0.5 text-red-500">Blocked = Missing Engine API</span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          {/* Card 1: Reconciled Survival Beta (2,839B Game Dev vs 3,433B Codex) */}
-          <div className="rounded-lg border border-amber-500/35 bg-[var(--bw-surface-alt)] p-3.5 space-y-2.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="text-xs font-bold text-[var(--bw-text)]">Blackwing Survival Beta (BO7 Isolated)</div>
-              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-500">UNTESTED LIVE</span>
-            </div>
-            <p className="text-[11px] text-[var(--bw-muted)]">
-              Canonical Game Dev <strong>{integration?.survivalBetaCenter?.reconciliation.gameDevArtifact.sizeBytes ?? 2839} B</strong> artifact verified (Codex older{' '}
-              {integration?.survivalBetaCenter?.reconciliation.codexArtifact.sizeBytes ?? 3433} B stale artifact excluded). Includes install preview &amp; rollback.
-            </p>
-            <div className="font-mono text-[10px] text-[var(--bw-muted)] truncate">
-              SHA-256: {(integration?.survivalBetaCenter?.reconciliation.gameDevArtifact.sha256 ?? 'verified-offline').slice(0, 20)}…
-            </div>
-            <a
-              href={integration?.survivalBetaCenter?.betaDownloadUrl ?? '/api/integration/survival/beta/download'}
-              download="Blackwing_Survival_Beta_2839B_Reconciled.zip"
-              className="inline-flex items-center gap-1.5 rounded-md bg-orange-600 hover:bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              <Download className="h-3.5 w-3.5" /> Download Survival Beta ZIP
-            </a>
-          </div>
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {(m12Ops?.readyToPlay4Tracks ?? []).map((track) => {
+            const isM12 = track.id === 'muse_m12_standalone';
+            const isSurvival = track.id === 'bo7_survival_reconciled';
+            return (
+              <div
+                key={track.id}
+                className={`rounded-lg border p-4 space-y-2.5 ${
+                  isM12
+                    ? 'border-orange-500/50 bg-orange-500/5'
+                    : isSurvival
+                      ? 'border-amber-500/40 bg-[var(--bw-surface-alt)]'
+                      : 'border-[var(--bw-border)] bg-[var(--bw-surface-alt)]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-[var(--bw-text)]">{track.title}</div>
+                    <div className="text-[10px] text-[var(--bw-muted)] mt-0.5">
+                      {track.category} · v{track.version}
+                    </div>
+                  </div>
+                  <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-500 shrink-0">
+                    {track.statusBadge}
+                  </span>
+                </div>
 
-          {/* Card 2: Muse Standalone Godot M9 Beta */}
-          <div className="rounded-lg border border-emerald-500/35 bg-[var(--bw-surface-alt)] p-3.5 space-y-2.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="text-xs font-bold text-[var(--bw-text)]">Muse Standalone Godot M9 Beta</div>
-              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-500">UNTESTED ON PC</span>
-            </div>
-            <p className="text-[11px] text-[var(--bw-muted)]">
-              Original Extinction-style Alien Survival &amp; Crimson Rift portal standalone build. Isolated from BO7 with 100-transition offline verification.
-            </p>
-            <a
-              href="/api/milestone10/game/packages/godot-m9/download"
-              download="Blackwing_Standalone_M9_Beta_Package.zip"
-              className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              <Download className="h-3.5 w-3.5" /> Download Godot M9 Beta ZIP
-            </a>
-          </div>
+                <div className="rounded border border-[var(--bw-border)] bg-[var(--bw-surface)] px-2.5 py-1.5 font-mono text-[10px] text-[var(--bw-muted)] break-all">
+                  <span className="font-bold text-[var(--bw-text)]">Verified SHA-256:</span> {track.upstreamVerifiedSha256}
+                </div>
 
-          {/* Card 3: Independent Native BO7 Map Loader */}
-          <div className="rounded-lg border border-red-500/35 bg-[var(--bw-surface-alt)] p-3.5 space-y-2.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="text-xs font-bold text-[var(--bw-text)]">Independent Native BO7 Map Loader</div>
+                <p className="text-[11px] text-[var(--bw-muted)]">{track.verificationEvidence}</p>
+                <p className="text-[10px] font-mono text-[var(--bw-muted)]">
+                  <strong className="text-[var(--bw-text)]">Install Preview:</strong> {track.installPreview}
+                </p>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-[10px]">
+                  <div className="rounded border border-[var(--bw-border)] bg-[var(--bw-surface)] p-2">
+                    <div className="font-semibold text-[var(--bw-text)] mb-1">Known Bugs / Gates</div>
+                    <ul className="list-disc pl-3.5 space-y-0.5 text-[var(--bw-muted)]">
+                      {track.knownBugs.slice(0, 2).map((b) => (
+                        <li key={b}>{b}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="rounded border border-[var(--bw-border)] bg-[var(--bw-surface)] p-2">
+                    <div className="font-semibold text-[var(--bw-text)] mb-1">Playtest Checklist</div>
+                    <ul className="list-disc pl-3.5 space-y-0.5 text-[var(--bw-muted)]">
+                      {track.playtestChecklist.slice(0, 2).map((c) => (
+                        <li key={c}>{c}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <a
+                    href={track.downloadUrl}
+                    download={track.downloadFileName}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold text-white ${
+                      isM12 ? 'bg-orange-600 hover:bg-orange-500' : 'bg-emerald-600 hover:bg-emerald-500'
+                    }`}
+                  >
+                    <Download className="h-3.5 w-3.5" /> Download {isM12 ? 'M12 Windows Beta ZIP' : 'Beta ZIP'}
+                  </a>
+                  {track.rollbackPackages.map((rb) => (
+                    <a
+                      key={rb.id}
+                      href={rb.downloadUrl}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--bw-text)] hover:bg-[var(--bw-surface-hover)]"
+                    >
+                      <RotateCcw className="h-3 w-3 text-amber-500" /> {rb.label}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Blocked Native BO7 Map Loader Notice */}
+        <div className="rounded-lg border border-red-500/35 bg-red-500/5 p-3.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-0.5">
+            <div className="text-xs font-bold text-[var(--bw-text)] flex items-center gap-2">
+              <span>Independent Native BO7 Custom Map Loader</span>
               <span className="rounded bg-red-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-red-400">BLOCKED</span>
             </div>
             <p className="text-[11px] text-[var(--bw-muted)]">
               Disabled intentionally until Kronos provides documented IKronosMapRegistryV1. Never bypasses anti-cheat, FastFiles, or protected binaries.
             </p>
-            <a
-              href="/api/blocker1/kronos-request/download"
-              download="Kronos_Developer_Request_IKronosMapRegistryV1.zip"
-              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--bw-text)]"
-            >
-              <Download className="h-3.5 w-3.5" /> Download Kronos API Request ZIP
-            </a>
           </div>
+          <a
+            href="/api/blocker1/kronos-request/download"
+            download="Kronos_Developer_Request_IKronosMapRegistryV1.zip"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--bw-text)] shrink-0 self-start sm:self-center"
+          >
+            <Download className="h-3.5 w-3.5" /> Download Kronos API Request ZIP
+          </a>
         </div>
       </section>
 
@@ -790,9 +870,11 @@ export const ReadyToPlayView: React.FC<ReadyToPlayViewProps> = ({ onNavigateDepa
               onChange={(e) => setPtBuildId(e.target.value)}
               className="w-full rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-2.5 py-1.5 text-xs text-[var(--bw-text)]"
             >
-              <option value="bw_survival_2839b_beta">Survival Beta (2,839B Reconciled)</option>
-              <option value="godot-m9">Muse Standalone Godot M9</option>
-              <option value="godot-m10">Muse Standalone Godot M10</option>
+              <option value="muse_m12_standalone">Muse Milestone 12 Standalone (Windows Beta)</option>
+              <option value="bo7_survival_reconciled">BO7 Survival Beta (2,839B + Script-Name Fix)</option>
+              <option value="extinction_prototype">Original Extinction-Style Prototype</option>
+              <option value="signal_breach_m13">Signal Breach M13 (bw_original_signal_breach)</option>
+              <option value="godot-m9">Muse Standalone Godot M9 (Rollback)</option>
             </select>
           </label>
           <label className="space-y-1">
