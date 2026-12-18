@@ -23,6 +23,7 @@ export type DepartmentId =
   | 'games'
   | 'profile'
   | 'home'
+  | 'milestone10'
   | 'ready_to_play'
   | 'playtest'
   | 'maps'

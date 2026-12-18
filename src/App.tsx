@@ -70,6 +70,9 @@ import { sanitizeWorkspaceClearances } from '../compiler_tools/securityClearance
 const HomeDepartmentView = lazy(() =>
   import('./components/HomeDepartmentView').then((m) => ({ default: m.HomeDepartmentView })),
 );
+const Milestone10HubView = lazy(() =>
+  import('./components/Milestone10HubView').then((m) => ({ default: m.Milestone10HubView })),
+);
 const ReadyToPlayView = lazy(() =>
   import('./components/ReadyToPlayView').then((m) => ({ default: m.ReadyToPlayView })),
 );
@@ -204,6 +207,14 @@ const DEPARTMENTS: DepartmentMeta[] = [
     description: 'Live project overview, Station 1 migration parity & rollback status',
     keywords: ['overview', 'migration', 'station 1', 'summary', 'home'],
     icon: ShieldCheck,
+  },
+  {
+    id: 'milestone10',
+    label: 'Milestone 10 Hub',
+    shortLabel: 'M10 Hub',
+    description: 'Central control hub: Muse M9/M10 Godot builds, Universal Tools, Codex 1–30, isolated BO7, RTX 3060 telemetry & mobile sync',
+    keywords: ['milestone 10', 'm9', 'm10', 'muse', 'godot', 'blender', 'recast', 'meshoptimizer', 'presentmon', 'kino', 'nacht', 'origins', 'rtx 3060', 'mobile'],
+    icon: Wrench,
   },
   {
     id: 'ready_to_play',
@@ -1405,6 +1416,15 @@ export default function App() {
                   selectDepartment('settings');
                 }}
                 onOpenSearch={() => setSearchOpen(true)}
+              />
+            )}
+
+            {activeDept === 'milestone10' && (
+              <Milestone10HubView
+                onNavigateDepartment={(dept) => {
+                  if (dept === 'settings') setSettingsSubTab('clearances');
+                  selectDepartment(dept);
+                }}
               />
             )}
 

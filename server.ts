@@ -157,6 +157,8 @@ import {
   AutonomousOperationsEngine,
   type ReconcileReportTargetType,
 } from './server/autonomousOperationsEngine.ts';
+import { Milestone10Engine } from './server/milestone10Engine.ts';
+import { buildBo7NativeMapAbstractionZip } from './compiler_tools/nativeMapAbstractionGenerator.ts';
 import {
   INITIAL_AGENT_HEARTBEATS,
   INITIAL_COMPILER_FAILURES,
@@ -5721,7 +5723,9 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
       let queuedPcCommand = null;
       let pcDispatchNote: string | null = null;
       if (decision === 'approved' && approval.category === 'live_launch') {
-        const match = `${approval.title} ${approval.summary}`.match(/\b(launch_kronus_mod|stop_bo7_session|mods_toggle)\b/);
+        const match = `${approval.title} ${approval.summary}`.match(
+          /\b(launch_kronus_mod|stop_bo7_session|mods_toggle|launch_godot_m9|launch_godot_m10|launch_tool_godot|launch_tool_blender)\b/,
+        );
         if (match) {
           try {
             queuedPcCommand = commandCenter.queueRestrictedPcCommand({
@@ -10248,6 +10252,450 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
       return res.status(result.statusCode).json(result);
     }
     return res.json({ ...result, overview: autoOps.getOverview() });
+  });
+
+  // ==========================================================================
+  // MILESTONE 10 INTEGRATION HUB (MUSE M9/M10 GODOT, UNIVERSAL TOOL CENTER,
+  // AI WORKFORCE, ISOLATED BO7 CENTER, MEASURED RTX 3060, MOBILE APP SYNC)
+  // ==========================================================================
+  const milestone10 = new Milestone10Engine(dataDir);
+
+  function buildMilestone10WorkforceView() {
+    const meshSnap = aiMeshHub.getSnapshot();
+    const workforce = aiMeshHub.getWorkforceRecoverySnapshot();
+    const nonOllamaAgents = meshSnap.agents.filter((a) => a.id !== 'local-ollama' && !/ollama/i.test(a.id));
+
+    const classifyAgent = (a: (typeof nonOllamaAgents)[number]) => {
+      const online = a.connectionStatus === 'connected';
+      const hasActiveTask = meshSnap.tasks.some((t) => t.assignedAgentId === a.id && t.status === 'in_progress');
+      if (!online) return 'unavailable' as const;
+      if (hasActiveTask || a.workState === 'working') return 'working' as const;
+      return 'idle' as const;
+    };
+
+    const codexAgents = nonOllamaAgents
+      .filter((a) => /^bw-codex(-\d+)?$/i.test(a.id))
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        state: classifyAgent(a),
+        connected: a.connectionStatus === 'connected',
+        lastSeenAt: a.lastSeenAt ?? null,
+      }));
+
+    const leadIds = ['bw-muse', 'agent-kilo', 'bw-iceman', 'bw-gamedev', 'agent-claude-code', 'agent-claude-1', 'agent-claude-2', 'agent-claude-3'];
+    const namedLeads = nonOllamaAgents
+      .filter((a) => leadIds.includes(a.id) || /muse|kilo|iceman|gamedev|claude/i.test(a.id))
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        role: a.role,
+        state: classifyAgent(a),
+        connected: a.connectionStatus === 'connected',
+        lastSeenAt: a.lastSeenAt ?? null,
+      }));
+
+    const counts = {
+      registered: nonOllamaAgents.length,
+      online: nonOllamaAgents.filter((a) => a.connectionStatus === 'connected').length,
+      working: nonOllamaAgents.filter((a) => classifyAgent(a) === 'working').length,
+      idle: nonOllamaAgents.filter((a) => classifyAgent(a) === 'idle').length,
+      unavailable: nonOllamaAgents.filter((a) => classifyAgent(a) === 'unavailable').length,
+    };
+
+    return {
+      ollamaExcluded: true,
+      counts,
+      codexSummary: {
+        registeredCount: codexAgents.length,
+        onlineCount: codexAgents.filter((c) => c.state === 'working' || c.state === 'idle').length,
+        workingCount: codexAgents.filter((c) => c.state === 'working').length,
+        idleCount: codexAgents.filter((c) => c.state === 'idle').length,
+        unavailableCount: codexAgents.filter((c) => c.state === 'unavailable').length,
+        agents: codexAgents,
+      },
+      namedLeads,
+      stalledAssignmentsCount: workforce.stalledTasks.length,
+      stalledAssignments: workforce.stalledTasks,
+      activeCoordinatorId: workforce.activeCoordinatorId,
+      artifacts: milestone10.getState().workforceArtifacts,
+    };
+  }
+
+  function buildMilestone10MobileSyncPayload() {
+    const m10 = milestone10.getState();
+    const pcSnap = commandCenter.getRemotePcSnapshot();
+    const approvals = commandCenter.getApprovalCenterSnapshot();
+    const wf = buildMilestone10WorkforceView();
+    const eng = prodEng.getOverview();
+
+    const interventionAlerts = m10.mobileNotifications.filter((n) => n.requiresOwnerIntervention && !n.acknowledged);
+    const backgroundUpdates = m10.mobileNotifications.filter((n) => !n.requiresOwnerIntervention);
+
+    return {
+      revision: m10.revisionLabel,
+      syncedAt: new Date().toISOString(),
+      notifyOnlyWhenInterventionNeeded: true,
+      ownerInterventionRequiredCount: interventionAlerts.length + approvals.pendingCount,
+      ownerInterventionAlerts: interventionAlerts,
+      pendingApprovalsCount: approvals.pendingCount,
+      backgroundUpdatesSuppressedCount: backgroundUpdates.length,
+      gameReadiness: {
+        standaloneGodot: m10.standalonePackages.map((p) => ({
+          id: p.id,
+          title: p.title,
+          packageVersion: p.packageVersion,
+          installedVersionOnPc: p.installedVersionOnPc,
+          status: p.status,
+          progressPct: p.progressPct,
+          sha256: p.sha256,
+          downloadUrl: `/api/milestone10/game/packages/${p.id}/download`,
+        })),
+        bo7Survival: {
+          status: eng.survival.statusBannerLabel,
+          artifactVerified: eng.survival.gsccArtifactVerified,
+          liveVerified: false,
+        },
+      },
+      agentActivity: {
+        onlineCount: wf.counts.online,
+        workingCount: wf.counts.working,
+        stalledCount: wf.stalledAssignmentsCount,
+        activeCoordinatorId: wf.activeCoordinatorId,
+      },
+      pcControls: {
+        pcBridgeConnected: pcSnap.connected,
+        pcBridgeHost: pcSnap.bridgeHost,
+        offlineLeaseActive: approvals.leaseCountdown.active,
+        offlineLeaseRemainingDays: approvals.leaseCountdown.remainingDays,
+        supportedDiagnosticCommands: ['hardware_snapshot', 'fps_monitoring', 'launch_tool_presentmon', 'check_kronus_status'],
+        ownerApprovalRequiredLaunches: ['launch_godot_m9', 'launch_godot_m10', 'launch_kronus_mod', 'launch_tool_godot', 'launch_tool_blender'],
+      },
+      androidApkDownloadUrl: '/api/mobile/android-apk-project.zip',
+    };
+  }
+
+  app.get('/api/milestone10/overview', (_req, res) => {
+    const m10 = milestone10.getState();
+    const pcSnap = commandCenter.getRemotePcSnapshot();
+    const eng = prodEng.getOverview();
+    const workspace = store.read();
+
+    const bo7MapsSynced = m10.bo7Maps.map((m) => {
+      if (m.id === 'survival') {
+        return {
+          ...m,
+          compiledArtifactVerified: eng.survival.gsccArtifactVerified,
+          compilerErrors: eng.survival.currentCompilerError ? [eng.survival.currentCompilerError] : [],
+          notes: `${eng.survival.statusBannerLabel} · Strictly separate from standalone Godot builds.`,
+        };
+      }
+      return m;
+    });
+
+    const blockersWithEvidence = RANKED_12_BLOCKER_SPECS.map((spec) => {
+      const wsMatch = workspace.state.blockers.find((b) => b.rank === spec.rank || b.id === spec.id);
+      return {
+        rank: spec.rank,
+        id: spec.id,
+        title: spec.title,
+        status: wsMatch?.status ?? spec.classification,
+        assignedAgents: [spec.assignedAgentId],
+        evidenceRequired: spec.acceptanceCriteria.join(' · '),
+        notes: wsMatch?.notes || `${spec.rootCause} Next: ${spec.nextActionableStep}`,
+      };
+    });
+
+    const totalDuplicateDownloadsBlocked = m10.tools.reduce((sum, t) => sum + t.duplicateDownloadsBlocked, 0);
+    const totalDuplicateMbSaved = m10.tools.reduce((sum, t) => sum + t.duplicateDownloadsBlocked * t.estimatedSizeMb, 0);
+
+    return res.json({
+      ok: true,
+      revisionLabel: m10.revisionLabel,
+      divisionOfWork: {
+        muse: 'Builds standalone Godot M9/M10 game packages, maps, enemies, weapons & assets',
+        station2: 'Central control hub, verification, telemetry, approvals & mobile sync',
+        kilo: 'Connects PC Bridge, local tools, Codex 1–30 workers & build artifacts',
+      },
+      gameDevCenter: {
+        engineTrack: 'standalone_godot',
+        isolatedFromBo7: true,
+        isolationNotice: 'Standalone Godot builds (Muse M9/M10) are tracked strictly separately from Call of Duty: BO7 mods.',
+        packages: m10.standalonePackages,
+      },
+      toolCenter: {
+        tools: m10.tools,
+        duplicateProtection: {
+          enabled: true,
+          totalDuplicateDownloadsBlocked,
+          totalDuplicateMbSaved,
+        },
+      },
+      workforceCenter: buildMilestone10WorkforceView(),
+      bo7DevCenter: {
+        engineTrack: 'bo7_kronus_mod',
+        isolatedFromGodot: true,
+        isolationNotice: 'BO7 mods & native compiler work are isolated from standalone Godot M9/M10 packages and follow Rule 001 (zero stock BO7 edits).',
+        blockers12: blockersWithEvidence,
+        targetMaps: bo7MapsSynced,
+        compatibilityResearch: m10.bo7Research,
+      },
+      performanceCenter: {
+        neverSubstitutesEstimatedForMeasured: true,
+        pcBridgeConnected: pcSnap.connected,
+        liveHardwareTelemetry: pcSnap.connected ? pcSnap.hardware : null,
+        telemetryHonestyNotice: pcSnap.connected
+          ? 'Live RTX 3060 hardware telemetry connected via authenticated Windows PC Bridge.'
+          : 'PC Bridge disconnected — zero estimated or fabricated FPS/VRAM numbers are substituted. Connect Windows PC Bridge or upload PresentMon captures.',
+        measuredBenchmarks: m10.measuredBenchmarks,
+        buildComparison: milestone10.compareMeasuredBuilds(),
+      },
+      mobileSync: buildMilestone10MobileSyncPayload(),
+    });
+  });
+
+  app.get('/api/milestone10/game/packages/:packageId/download', (req, res) => {
+    const packageId = String(req.params.packageId ?? '').trim();
+    const pkgResult = milestone10.buildHashVerifiedBetaZip(packageId);
+    if (!pkgResult.ok) {
+      return res.status(pkgResult.statusCode).json({ ok: false, error: pkgResult.error });
+    }
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${pkgResult.fileName}"`);
+    res.setHeader('X-Content-SHA256', pkgResult.sha256);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(pkgResult.buffer);
+  });
+
+  app.post('/api/milestone10/game/packages/register', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Muse / Kilo';
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const packageId = body.packageId === 'godot-m10' ? 'godot-m10' : body.packageId === 'godot-m9' ? 'godot-m9' : null;
+    if (!packageId) {
+      return res.status(400).json({ ok: false, error: 'packageId must be "godot-m9" or "godot-m10".' });
+    }
+    const result = milestone10.registerGamePackageUpdate({
+      packageId,
+      packageVersion: typeof body.packageVersion === 'string' ? body.packageVersion : undefined,
+      installedVersionOnPc:
+        body.installedVersionOnPc === null
+          ? null
+          : typeof body.installedVersionOnPc === 'string'
+            ? body.installedVersionOnPc
+            : undefined,
+      progressPct: typeof body.progressPct === 'number' ? body.progressPct : undefined,
+      status:
+        body.status === 'beta_package_ready' || body.status === 'in_development' || body.status === 'live_verified'
+          ? body.status
+          : undefined,
+      sha256: typeof body.sha256 === 'string' ? body.sha256 : undefined,
+      screenshotCaption: typeof body.screenshotCaption === 'string' ? body.screenshotCaption : undefined,
+      screenshotImageUrl: typeof body.screenshotImageUrl === 'string' ? body.screenshotImageUrl : undefined,
+      reportedBy: typeof body.reportedBy === 'string' && body.reportedBy.trim() ? body.reportedBy.trim() : actor,
+    });
+    if (!result.ok) return res.status(result.statusCode).json({ ok: false, error: result.error });
+    return res.json({ ok: true, pkg: result.pkg });
+  });
+
+  app.post('/api/milestone10/game/packages/:packageId/request-launch', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Station 2 Owner';
+    const packageId = String(req.params.packageId ?? '').trim();
+    const pkg = milestone10.getState().standalonePackages.find((p) => p.id === packageId);
+    if (!pkg) return res.status(404).json({ ok: false, error: 'Standalone game package not found.' });
+
+    const approval = commandCenter.createApprovalRequest({
+      title: `Approve PC Bridge Launch: ${pkg.title} (${pkg.pcLaunchCommandKey})`,
+      category: 'live_launch',
+      requestedBy: actor,
+      mapId: pkg.id,
+      summary: `Owner-approved launch of standalone ${pkg.title} (${pkg.packageVersion}) via existing PC Bridge command ${pkg.pcLaunchCommandKey}. Strictly isolated from BO7 stock files.`,
+      permits: [`Execute ${pkg.pcLaunchCommandKey} through authenticated Windows PC Bridge`, `SHA-256 ${pkg.sha256.slice(0, 16)}…`],
+    });
+    return res.status(201).json({
+      ok: true,
+      approval,
+      commandKey: pkg.pcLaunchCommandKey,
+      message: `Created explicit live_launch approval (${approval.id}). Approve it in Owner Approval Center to dispatch ${pkg.pcLaunchCommandKey} to your PC Bridge.`,
+    });
+  });
+
+  app.post('/api/milestone10/tools/sync-installed', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as { updates?: unknown };
+    if (!Array.isArray(body.updates)) {
+      return res.status(400).json({ ok: false, error: 'updates array is required.' });
+    }
+    const clean = body.updates
+      .filter((u): u is Record<string, unknown> => Boolean(u && typeof u === 'object'))
+      .map((u) => ({
+        toolId: typeof u.toolId === 'string' ? u.toolId : '',
+        installedVersion: typeof u.installedVersion === 'string' ? u.installedVersion : null,
+        installPath: typeof u.installPath === 'string' ? u.installPath : undefined,
+        sha256: typeof u.sha256 === 'string' ? u.sha256 : undefined,
+      }));
+    const tools = milestone10.syncInstalledToolVersions(clean);
+    return res.json({ ok: true, tools });
+  });
+
+  app.post('/api/milestone10/tools/:toolId/download', requireWriteAuth, (req, res) => {
+    const toolId = String(req.params.toolId ?? '').trim();
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = milestone10.requestToolDownload({
+      toolId,
+      forceRedownload: Boolean(body.forceRedownload),
+    });
+    if (!result.ok) {
+      return res.status(result.statusCode).json(result);
+    }
+    return res.json(result);
+  });
+
+  app.post('/api/milestone10/tools/:toolId/launch', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Station 2 Owner';
+    const toolId = String(req.params.toolId ?? '').trim();
+    const tool = milestone10.getState().tools.find((t) => t.id === toolId);
+    if (!tool) return res.status(404).json({ ok: false, error: 'Approved tool not found.' });
+    if (!tool.supportedLaunchCommandKey) {
+      return res.status(409).json({
+        ok: false,
+        error: tool.launchUnsupportedReason || `${tool.name} is a CLI-only pipeline tool and cannot be launched directly.`,
+      });
+    }
+
+    const cmdKey = tool.supportedLaunchCommandKey;
+    if (cmdKey === 'launch_tool_godot' || cmdKey === 'launch_tool_blender') {
+      const approval = commandCenter.createApprovalRequest({
+        title: `Approve PC Tool Launch: ${tool.name} (${cmdKey})`,
+        category: 'live_launch',
+        requestedBy: actor,
+        summary: `Owner-approved launch of ${tool.name} via existing PC Bridge command ${cmdKey}.`,
+        permits: [`Execute ${cmdKey} via authenticated Windows PC Bridge`],
+      });
+      return res.status(201).json({
+        ok: true,
+        requiresApproval: true,
+        approval,
+        message: `Created Owner Approval request (${approval.id}) to launch ${tool.name} via PC Bridge.`,
+      });
+    }
+
+    const pcSnap = commandCenter.getRemotePcSnapshot();
+    if (!pcSnap.connected) {
+      return res.status(409).json({
+        ok: false,
+        error: `Cannot execute ${cmdKey}: Windows PC Bridge is currently disconnected. Connect PC Bridge first.`,
+      });
+    }
+    const command = commandCenter.queueRestrictedPcCommand({
+      commandKey: cmdKey,
+      requestedBy: actor,
+    });
+    return res.status(201).json({
+      ok: true,
+      requiresApproval: false,
+      command,
+      message: `Queued supported PC Bridge diagnostic "${cmdKey}" (${command.id}).`,
+    });
+  });
+
+  app.post('/api/milestone10/workforce/redistribute', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Station 2 Coordinator';
+    const outcome = aiMeshHub.autoQueueEligibleWork(actor);
+    return res.json({
+      ok: true,
+      outcome,
+      workforceCenter: buildMilestone10WorkforceView(),
+    });
+  });
+
+  app.post('/api/milestone10/workforce/artifacts', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Station 2 Agent';
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const milestone = body.milestone === 'M9' || body.milestone === 'M10' ? body.milestone : 'BO7';
+    const result = milestone10.recordWorkforceArtifact({
+      agentId: typeof body.agentId === 'string' && body.agentId.trim() ? body.agentId.trim() : actor,
+      milestone,
+      title: typeof body.title === 'string' ? body.title : '',
+      artifactPath: typeof body.artifactPath === 'string' ? body.artifactPath : '',
+      sha256: typeof body.sha256 === 'string' ? body.sha256 : '',
+      testEvidence: typeof body.testEvidence === 'string' ? body.testEvidence : '',
+    });
+    if (!result.ok) return res.status(result.statusCode).json({ ok: false, error: result.error });
+    return res.status(201).json({ ok: true, artifact: result.artifact });
+  });
+
+  app.post('/api/milestone10/bo7/research', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Station 2 Researcher';
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const status =
+      body.status === 'prototype_verified' || body.status === 'blocked' ? body.status : 'researching';
+    const result = milestone10.addBo7CompatibilityResearch({
+      topic: typeof body.topic === 'string' ? body.topic : '',
+      authorAgentId: typeof body.authorAgentId === 'string' && body.authorAgentId.trim() ? body.authorAgentId.trim() : actor,
+      status,
+      findings: typeof body.findings === 'string' ? body.findings : '',
+      evidenceRef: typeof body.evidenceRef === 'string' ? body.evidenceRef : '',
+    });
+    if (!result.ok) return res.status(result.statusCode).json({ ok: false, error: result.error });
+    return res.status(201).json({ ok: true, entry: result.entry });
+  });
+
+  app.get('/api/milestone10/bo7/native-map-abstraction', (req, res) => {
+    const mapId = typeof req.query.mapId === 'string' && req.query.mapId.trim() ? req.query.mapId.trim() : 'bw_independent_original_01';
+    const { bundle } = buildBo7NativeMapAbstractionZip(mapId);
+    return res.json({
+      ok: true,
+      downloadUrl: `/api/milestone10/bo7/native-map-abstraction/download?mapId=${encodeURIComponent(bundle.mapId)}`,
+      ...bundle,
+    });
+  });
+
+  app.get('/api/milestone10/bo7/native-map-abstraction/download', (req, res) => {
+    const mapId = typeof req.query.mapId === 'string' && req.query.mapId.trim() ? req.query.mapId.trim() : 'bw_independent_original_01';
+    const { bundle, zipBuffer } = buildBo7NativeMapAbstractionZip(mapId);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${bundle.packageFileName}"`);
+    res.setHeader('X-Content-SHA256', bundle.packageSha256);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(zipBuffer);
+  });
+
+  app.post('/api/milestone10/performance/benchmarks', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const engineTrack = body.engineTrack === 'bo7_kronus_mod' ? 'bo7_kronus_mod' : 'standalone_godot';
+    const result = milestone10.recordMeasuredRtx3060Benchmark({
+      buildId: typeof body.buildId === 'string' ? body.buildId : '',
+      buildLabel: typeof body.buildLabel === 'string' ? body.buildLabel : '',
+      engineTrack,
+      source: typeof body.source === 'string' ? body.source : '',
+      gpuModel: typeof body.gpuModel === 'string' ? body.gpuModel : undefined,
+      avgFps: Number(body.avgFps),
+      onePercentLowFps: Number(body.onePercentLowFps),
+      avgFrameTimeMs: Number(body.avgFrameTimeMs),
+      p99FrameTimeMs: Number(body.p99FrameTimeMs),
+      vramUsedGb: Number(body.vramUsedGb),
+      vramTotalGb: typeof body.vramTotalGb === 'number' ? body.vramTotalGb : undefined,
+      ramUsedGb: Number(body.ramUsedGb),
+      ramTotalGb: typeof body.ramTotalGb === 'number' ? body.ramTotalGb : undefined,
+      storageFreeGb: typeof body.storageFreeGb === 'number' ? body.storageFreeGb : null,
+      notes: typeof body.notes === 'string' ? body.notes : '',
+    });
+    if (!result.ok) return res.status(result.statusCode).json({ ok: false, error: result.error });
+    return res.status(201).json({
+      ok: true,
+      benchmark: result.benchmark,
+      buildComparison: milestone10.compareMeasuredBuilds(),
+    });
+  });
+
+  app.get('/api/milestone10/mobile/sync', (_req, res) => {
+    return res.json({ ok: true, ...buildMilestone10MobileSyncPayload() });
+  });
+
+  app.post('/api/milestone10/mobile/notifications/:notificationId/ack', requireWriteAuth, (req, res) => {
+    const id = String(req.params.notificationId ?? '').trim();
+    const ok = milestone10.acknowledgeNotification(id);
+    if (!ok) return res.status(404).json({ ok: false, error: 'Notification not found.' });
+    return res.json({ ok: true, mobileSync: buildMilestone10MobileSyncPayload() });
   });
 
   return app;

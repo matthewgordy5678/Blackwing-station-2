@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FPS_BASELINE } from '../data/blackwingData';
 import type { WorkspaceState } from '../types/blackwing';
 import { calculateFpsProjection } from '../utils/triageLogic';
@@ -17,6 +17,40 @@ export function PerformanceView({
   onChangeLeverIntensity,
   onApplyPreset,
 }: PerformanceViewProps) {
+  const [measuredState, setMeasuredState] = useState<{
+    pcConnected: boolean;
+    runsCount: number;
+    notice: string;
+    latestRun: { buildLabel: string; avgFps: number; avgFrameTimeMs: number; vramUsedGb: number } | null;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/milestone10/overview', { headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: {
+        ok?: boolean;
+        performanceCenter?: {
+          pcBridgeConnected?: boolean;
+          telemetryHonestyNotice?: string;
+          measuredBenchmarks?: Array<{ buildLabel: string; avgFps: number; avgFrameTimeMs: number; vramUsedGb: number }>;
+        };
+      } | null) => {
+        if (!active || !json?.ok || !json.performanceCenter) return;
+        const runs = json.performanceCenter.measuredBenchmarks ?? [];
+        setMeasuredState({
+          pcConnected: Boolean(json.performanceCenter.pcBridgeConnected),
+          runsCount: runs.length,
+          notice: json.performanceCenter.telemetryHonestyNotice ?? '',
+          latestRun: runs[0] ?? null,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const proj = useMemo(
     () => calculateFpsProjection(state.optimizationLevers),
     [state.optimizationLevers]
@@ -36,14 +70,27 @@ export function PerformanceView({
 
   return (
     <div className="space-y-8">
+      {/* Measured RTX 3060 Telemetry Honesty Banner */}
+      <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 space-y-1">
+        <div className="font-semibold text-amber-300">
+          Measured RTX 3060 Telemetry vs. Theoretical Planner (Never Substituted)
+        </div>
+        <div>
+          {measuredState?.latestRun
+            ? `Latest Measured PresentMon Run (${measuredState.latestRun.buildLabel}): ${measuredState.latestRun.avgFps} FPS · ${measuredState.latestRun.avgFrameTimeMs} ms frame time · ${measuredState.latestRun.vramUsedGb} GB VRAM.`
+            : measuredState?.notice ||
+              'No live PresentMon / RTX 3060 benchmark runs recorded yet. The sliders below are a theoretical planning model only and never substitute for measured RTX 3060 telemetry.'}
+        </div>
+      </div>
+
       {/* Header & Target Presets */}
       <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-white">
-            FPS &amp; Zone Memory Optimization Planner
+            FPS &amp; Zone Memory Optimization Planner (Theoretical Model)
           </h2>
           <p className="text-xs text-[#8C9AB0] mt-1">
-            Model optimization levers against stock host measurements ({FPS_BASELINE.avgFps} avg FPS, {FPS_BASELINE.onePercentLowFps} 1% low, ~1.8M triangles, 3,248 surfaces, 7 zones, 2.7 GB).
+            Model optimization levers against reference host budgets ({FPS_BASELINE.avgFps} avg FPS, {FPS_BASELINE.onePercentLowFps} 1% low, ~1.8M triangles, 3,248 surfaces, 7 zones, 2.7 GB). Measured RTX 3060 telemetry is tracked separately in Milestone 10 Hub.
           </p>
         </div>
 
