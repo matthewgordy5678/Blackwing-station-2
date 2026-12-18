@@ -33,7 +33,9 @@ export interface NativeMapAbstractionBundle {
   generatedAt: string;
   mapId: string;
   blockerRank: 1;
-  classification: 'IMPLEMENTED — RUNTIME TEST PENDING';
+  classification: 'EXPERIMENTAL_RESEARCH_ONLY — NATIVE BO7 INTEGRATION DISABLED';
+  supportedAsLoader: false;
+  nativeBo7IntegrationDisabled: true;
   rule001Safe: true;
   verifiedAgainstLiveBo7: false;
   zeroFakeOffsetsGuarantee: true;
@@ -1051,12 +1053,14 @@ export function buildBo7NativeMapAbstractionZip(mapIdRaw = 'bw_independent_origi
     generatedAt: new Date().toISOString(),
     mapId: normalizedCustomMapId,
     blockerRank: 1,
-    classification: 'IMPLEMENTED — RUNTIME TEST PENDING',
+    classification: 'EXPERIMENTAL_RESEARCH_ONLY — NATIVE BO7 INTEGRATION DISABLED',
+    supportedAsLoader: false,
+    nativeBo7IntegrationDisabled: true,
     rule001Safe: true,
     verifiedAgainstLiveBo7: false,
     zeroFakeOffsetsGuarantee: true,
     architectureSummary:
-      'Engine-level C++20 Kronus plugin DLL (BwIndependentMapRegistry + fail-closed AOB Signature Probe + IBwEngineZoneBackend) that intercepts only custom bw_* maps before Com_LoadLevelFastFiles / DB_LoadXAssets, validates 4-tile Havok collision & SHA-256 containment, and leaves all stock BO7 maps untouched (Rule 001).',
+      'RESEARCH PROTOTYPE ONLY (NOT A SUPPORTED LOADER). Native BO7 integration remains hard-disabled until Kronos confirms a documented IKronosMapRegistryV1 SDK interface. Use the supported Muse World Registry (Standalone) for active original map verification and the Kronos Developer Request package for official BO7 SDK support.',
     whatIsImplementedNow: [
       'Complete C++20 Map Abstraction Layer (include/bw_map_abstraction.hpp + src/bw_map_registry.cpp) with Rule 001 passthrough for all stock BO7 maps.',
       'Pre-mount 4-tile Havok collision invariant validator (f3Flag == 1, non-empty AABBs) to prevent 0xc0000005 missing-tile crashes.',

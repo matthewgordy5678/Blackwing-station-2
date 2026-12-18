@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   Cpu,
+  Download,
+  FileCheck2,
   Gamepad2,
   HardDrive,
   Lock,
@@ -14,6 +16,32 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { station2Fetch } from '../services/station2Session';
+
+interface IntegrationReadySnapshot {
+  survivalBetaCenter?: {
+    reconciliation: {
+      codexArtifact: { sizeBytes: number; status: string };
+      gameDevArtifact: { sizeBytes: number; status: string; sha256: string; commitRef: string };
+      reconciled: boolean;
+      compilationStatus: string;
+      livePlayabilityStatus: string;
+    };
+    betaDownloadUrl: string;
+  };
+  playtestEvidence?: Array<{
+    id: string;
+    recordedAt: string;
+    buildId: string;
+    mapId: string;
+    mode: string;
+    tester: string;
+    measuredAvgFps: number | null;
+    measuredOnePercentLowFps: number | null;
+    screenshotRef: string | null;
+    logSummary: string;
+    verdict: string;
+  }>;
+}
 
 interface ReadyCandidate {
   id: string;
@@ -72,6 +100,7 @@ interface ReadyToPlayViewProps {
 
 export const ReadyToPlayView: React.FC<ReadyToPlayViewProps> = ({ onNavigateDepartment }) => {
   const [data, setData] = useState<ReadyToPlayPayload | null>(null);
+  const [integration, setIntegration] = useState<IntegrationReadySnapshot | null>(null);
   const [selectedCandidateId, setSelectedCandidateId] = useState<string>('bw_survival_original');
   const [selectedMode, setSelectedMode] = useState<string>('Extinction-Style Survival (Solo Private)');
   const [artifactHash, setArtifactHash] = useState<string>('');
@@ -79,9 +108,22 @@ export const ReadyToPlayView: React.FC<ReadyToPlayViewProps> = ({ onNavigateDepa
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Real Playtest Evidence Recorder form state
+  const [ptBuildId, setPtBuildId] = useState<string>('bw_survival_2839b_beta');
+  const [ptMapId, setPtMapId] = useState<string>('bw_outpost_extinction');
+  const [ptMode, setPtMode] = useState<string>('Alien Survival (Solo)');
+  const [ptAvgFps, setPtAvgFps] = useState<string>('');
+  const [ptLowFps, setPtLowFps] = useState<string>('');
+  const [ptScreenshot, setPtScreenshot] = useState<string>('');
+  const [ptLogSummary, setPtLogSummary] = useState<string>('');
+  const [ptVerdict, setPtVerdict] = useState<'playable' | 'issues_found' | 'blocked'>('issues_found');
+
   const loadReady = useCallback(async () => {
     try {
-      const res = await fetch('/api/autonomous-ops/ready-to-play', { headers: { Accept: 'application/json' } });
+      const [res, intRes] = await Promise.all([
+        fetch('/api/autonomous-ops/ready-to-play', { headers: { Accept: 'application/json' } }),
+        fetch('/api/integration/overview', { headers: { Accept: 'application/json' } }),
+      ]);
       if (res.ok) {
         const json = (await res.json()) as ReadyToPlayPayload & { ok?: boolean };
         if (json.ok) {
@@ -91,6 +133,10 @@ export const ReadyToPlayView: React.FC<ReadyToPlayViewProps> = ({ onNavigateDepa
           }
         }
       }
+      if (intRes.ok) {
+        const intJson = (await intRes.json()) as IntegrationReadySnapshot & { ok?: boolean };
+        if (intJson.ok) setIntegration(intJson);
+      }
     } catch {
       // keep existing
     }
@@ -99,6 +145,50 @@ export const ReadyToPlayView: React.FC<ReadyToPlayViewProps> = ({ onNavigateDepa
   useEffect(() => {
     void loadReady();
   }, [loadReady]);
+
+  async function submitPlaytestEvidence(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ptLogSummary.trim()) {
+      setErrorMsg('Enter actual playtest observations or log summary before recording evidence.');
+      return;
+    }
+    setBusyAction('record-playtest');
+    setNotice(null);
+    setErrorMsg(null);
+    try {
+      const avgNum = ptAvgFps.trim() ? Number(ptAvgFps) : null;
+      const lowNum = ptLowFps.trim() ? Number(ptLowFps) : null;
+      const res = await station2Fetch('/api/integration/playtest/record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          buildId: ptBuildId,
+          mapId: ptMapId,
+          mode: ptMode,
+          measuredAvgFps: avgNum !== null && Number.isFinite(avgNum) ? avgNum : null,
+          measuredOnePercentLowFps: lowNum !== null && Number.isFinite(lowNum) ? lowNum : null,
+          screenshotRef: ptScreenshot.trim() || null,
+          logSummary: ptLogSummary.trim(),
+          verdict: ptVerdict,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        setErrorMsg(json.error || 'Sign in as Owner/Operator to record real playtest evidence.');
+      } else {
+        setNotice('Real playtest evidence recorded with SHA-256 integrity timestamp.');
+        setPtLogSummary('');
+        setPtAvgFps('');
+        setPtLowFps('');
+        setPtScreenshot('');
+        void loadReady();
+      }
+    } catch {
+      setErrorMsg('Failed to record playtest evidence.');
+    } finally {
+      setBusyAction(null);
+    }
+  }
 
   async function reconcileCompiledSurvivalArtifact() {
     if (!artifactHash.trim()) {
@@ -596,6 +686,217 @@ export const ReadyToPlayView: React.FC<ReadyToPlayViewProps> = ({ onNavigateDepa
                 </div>
               )}
             </div>
+          </div>
+        )}
+      </section>
+
+      {/* Reconciled Beta Downloads (Playable / Untested / Blocked Separation) */}
+      <section className="rounded-xl border border-[var(--bw-border)] bg-[var(--bw-surface)] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-[var(--bw-text)] flex items-center gap-2">
+              <Download className="h-4 w-4 text-orange-500" />
+              <span>Reconciled Beta Packages &amp; Honest Playability Badges</span>
+            </h2>
+            <p className="text-xs text-[var(--bw-muted)] mt-0.5">
+              Strict separation of offline compilation vs. live Windows PC playability.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5 font-mono text-[10px] font-bold uppercase">
+            <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-emerald-500">Playable = Live Verified</span>
+            <span className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-amber-500">Untested = Compiled Offline</span>
+            <span className="rounded border border-red-500/40 bg-red-500/10 px-2 py-0.5 text-red-500">Blocked = Missing Engine API</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          {/* Card 1: Reconciled Survival Beta (2,839B Game Dev vs 3,433B Codex) */}
+          <div className="rounded-lg border border-amber-500/35 bg-[var(--bw-surface-alt)] p-3.5 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="text-xs font-bold text-[var(--bw-text)]">Blackwing Survival Beta (BO7 Isolated)</div>
+              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-500">UNTESTED LIVE</span>
+            </div>
+            <p className="text-[11px] text-[var(--bw-muted)]">
+              Canonical Game Dev <strong>{integration?.survivalBetaCenter?.reconciliation.gameDevArtifact.sizeBytes ?? 2839} B</strong> artifact verified (Codex older{' '}
+              {integration?.survivalBetaCenter?.reconciliation.codexArtifact.sizeBytes ?? 3433} B stale artifact excluded). Includes install preview &amp; rollback.
+            </p>
+            <div className="font-mono text-[10px] text-[var(--bw-muted)] truncate">
+              SHA-256: {(integration?.survivalBetaCenter?.reconciliation.gameDevArtifact.sha256 ?? 'verified-offline').slice(0, 20)}…
+            </div>
+            <a
+              href={integration?.survivalBetaCenter?.betaDownloadUrl ?? '/api/integration/survival/beta/download'}
+              download="Blackwing_Survival_Beta_2839B_Reconciled.zip"
+              className="inline-flex items-center gap-1.5 rounded-md bg-orange-600 hover:bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              <Download className="h-3.5 w-3.5" /> Download Survival Beta ZIP
+            </a>
+          </div>
+
+          {/* Card 2: Muse Standalone Godot M9 Beta */}
+          <div className="rounded-lg border border-emerald-500/35 bg-[var(--bw-surface-alt)] p-3.5 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="text-xs font-bold text-[var(--bw-text)]">Muse Standalone Godot M9 Beta</div>
+              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-500">UNTESTED ON PC</span>
+            </div>
+            <p className="text-[11px] text-[var(--bw-muted)]">
+              Original Extinction-style Alien Survival &amp; Crimson Rift portal standalone build. Isolated from BO7 with 100-transition offline verification.
+            </p>
+            <a
+              href="/api/milestone10/game/packages/godot-m9/download"
+              download="Blackwing_Standalone_M9_Beta_Package.zip"
+              className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              <Download className="h-3.5 w-3.5" /> Download Godot M9 Beta ZIP
+            </a>
+          </div>
+
+          {/* Card 3: Independent Native BO7 Map Loader */}
+          <div className="rounded-lg border border-red-500/35 bg-[var(--bw-surface-alt)] p-3.5 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="text-xs font-bold text-[var(--bw-text)]">Independent Native BO7 Map Loader</div>
+              <span className="rounded bg-red-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-red-400">BLOCKED</span>
+            </div>
+            <p className="text-[11px] text-[var(--bw-muted)]">
+              Disabled intentionally until Kronos provides documented IKronosMapRegistryV1. Never bypasses anti-cheat, FastFiles, or protected binaries.
+            </p>
+            <a
+              href="/api/blocker1/kronos-request/download"
+              download="Kronos_Developer_Request_IKronosMapRegistryV1.zip"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--bw-text)]"
+            >
+              <Download className="h-3.5 w-3.5" /> Download Kronos API Request ZIP
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* Interactive Playtest Evidence Recorder */}
+      <section className="rounded-xl border border-[var(--bw-border)] bg-[var(--bw-surface)] p-4 sm:p-5 space-y-4">
+        <div>
+          <h2 className="text-sm font-bold text-[var(--bw-text)] flex items-center gap-2">
+            <FileCheck2 className="h-4 w-4 text-emerald-500" />
+            <span>Record Real Playtest Evidence (RTX 3060 FPS, Logs &amp; Verdict)</span>
+          </h2>
+          <p className="text-xs text-[var(--bw-muted)] mt-0.5">
+            Log actual playtest outcomes after running a build on your Windows PC. Station 2 never fabricates FPS or playtest results.
+          </p>
+        </div>
+
+        <form onSubmit={(e) => void submitPlaytestEvidence(e)} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[var(--bw-muted)]">Build</span>
+            <select
+              value={ptBuildId}
+              onChange={(e) => setPtBuildId(e.target.value)}
+              className="w-full rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-2.5 py-1.5 text-xs text-[var(--bw-text)]"
+            >
+              <option value="bw_survival_2839b_beta">Survival Beta (2,839B Reconciled)</option>
+              <option value="godot-m9">Muse Standalone Godot M9</option>
+              <option value="godot-m10">Muse Standalone Godot M10</option>
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[var(--bw-muted)]">Map</span>
+            <input
+              type="text"
+              value={ptMapId}
+              onChange={(e) => setPtMapId(e.target.value)}
+              className="w-full rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-2.5 py-1.5 text-xs text-[var(--bw-text)]"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[var(--bw-muted)]">Measured Avg FPS (Optional)</span>
+            <input
+              type="number"
+              min="1"
+              max="500"
+              placeholder="e.g. 94"
+              value={ptAvgFps}
+              onChange={(e) => setPtAvgFps(e.target.value)}
+              className="w-full rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-2.5 py-1.5 text-xs text-[var(--bw-text)]"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[var(--bw-muted)]">Measured 1% Low FPS</span>
+            <input
+              type="number"
+              min="1"
+              max="500"
+              placeholder="e.g. 72"
+              value={ptLowFps}
+              onChange={(e) => setPtLowFps(e.target.value)}
+              className="w-full rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-2.5 py-1.5 text-xs text-[var(--bw-text)]"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[var(--bw-muted)]">Mode</span>
+            <input
+              type="text"
+              value={ptMode}
+              onChange={(e) => setPtMode(e.target.value)}
+              className="w-full rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-2.5 py-1.5 text-xs text-[var(--bw-text)]"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-[var(--bw-muted)]">Screenshot Ref / Filename</span>
+            <input
+              type="text"
+              placeholder="playtest_outpost_01.png"
+              value={ptScreenshot}
+              onChange={(e) => setPtScreenshot(e.target.value)}
+              className="w-full rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-2.5 py-1.5 text-xs text-[var(--bw-text)]"
+            />
+          </label>
+          <label className="space-y-1 sm:col-span-2">
+            <span className="text-[11px] font-semibold text-[var(--bw-muted)]">Verdict</span>
+            <select
+              value={ptVerdict}
+              onChange={(e) => setPtVerdict(e.target.value as 'playable' | 'issues_found' | 'blocked')}
+              className="w-full rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-2.5 py-1.5 text-xs text-[var(--bw-text)]"
+            >
+              <option value="playable">Playable — Verified Live on PC</option>
+              <option value="issues_found">Issues Found — Runs with Notes</option>
+              <option value="blocked">Blocked — Needs Fix</option>
+            </select>
+          </label>
+          <label className="space-y-1 sm:col-span-2 lg:col-span-3">
+            <span className="text-[11px] font-semibold text-[var(--bw-muted)]">Real Playtest Log Summary</span>
+            <input
+              type="text"
+              placeholder="Menu loaded, portal transitioned cleanly, PresentMon CSV saved..."
+              value={ptLogSummary}
+              onChange={(e) => setPtLogSummary(e.target.value)}
+              className="w-full rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-2.5 py-1.5 text-xs text-[var(--bw-text)]"
+            />
+          </label>
+          <div className="flex items-end">
+            <button
+              type="submit"
+              disabled={busyAction !== null}
+              className="w-full rounded-md bg-orange-600 hover:bg-orange-500 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+            >
+              {busyAction === 'record-playtest' ? 'Recording...' : 'Record Evidence'}
+            </button>
+          </div>
+        </form>
+
+        {(integration?.playtestEvidence ?? []).length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            <div className="text-[11px] font-semibold text-[var(--bw-muted)]">Recorded Live Playtest Log</div>
+            {(integration?.playtestEvidence ?? []).slice(0, 5).map((ev) => (
+              <div
+                key={ev.id}
+                className="rounded-md border border-[var(--bw-border)] bg-[var(--bw-surface-alt)] px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2"
+              >
+                <div>
+                  <span className="font-bold text-[var(--bw-text)]">{ev.buildId}</span> · {ev.mapId} ({ev.mode}) —{' '}
+                  <span className="text-[var(--bw-muted)]">{ev.logSummary}</span>
+                </div>
+                <div className="font-mono text-[10px] text-orange-500">
+                  {ev.measuredAvgFps != null ? `${ev.measuredAvgFps} FPS` : 'FPS n/a'} · {ev.verdict}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </section>

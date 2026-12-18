@@ -19,6 +19,9 @@ import {
   Wrench,
 } from 'lucide-react';
 import { station2Fetch } from '../services/station2Session';
+import { Blocker1ResolutionCenter } from './Blocker1ResolutionCenter';
+import { BlockerResolutionSuitePanel } from './BlockerResolutionSuitePanel';
+import { UnifiedDevEnvironmentPanel } from './UnifiedDevEnvironmentPanel';
 
 interface Milestone10Overview {
   revisionLabel: string;
@@ -186,7 +189,7 @@ interface NativeMapAbstractionView {
 }
 
 export const Milestone10HubView: React.FC<Milestone10HubViewProps> = ({ onNavigateDepartment }) => {
-  const [tab, setTab] = useState<'gamedev' | 'tools' | 'workforce' | 'bo7' | 'perf' | 'mobile'>('gamedev');
+  const [tab, setTab] = useState<'unified' | 'gamedev' | 'tools' | 'workforce' | 'bo7' | 'perf' | 'mobile'>('unified');
   const [data, setData] = useState<Milestone10Overview | null>(null);
   const [nativeMapCode, setNativeMapCode] = useState<NativeMapAbstractionView | null>(null);
   const [selectedCodePath, setSelectedCodePath] = useState<string>('include/bw_map_abstraction.hpp');
@@ -367,10 +370,11 @@ export const Milestone10HubView: React.FC<Milestone10HubViewProps> = ({ onNaviga
           </div>
         </div>
 
-        {/* 6 Center Tabs */}
+        {/* 7 Integrated Control Center Tabs */}
         <div className="flex flex-wrap gap-1.5">
           {(
             [
+              { id: 'unified', label: '0. Unified Dev & Tool Registry', icon: Wrench },
               { id: 'gamedev', label: '1. Game Dev (M9/M10)', icon: Gamepad2 },
               { id: 'tools', label: '2. Universal Tools', icon: Wrench },
               { id: 'workforce', label: '3. AI Workforce (1–30)', icon: Bot },
@@ -410,6 +414,9 @@ export const Milestone10HubView: React.FC<Milestone10HubViewProps> = ({ onNaviga
           </div>
         )}
       </section>
+
+      {/* TAB 0: UNIFIED DEVELOPMENT ENVIRONMENT, UNIVERSAL TOOL REGISTRY & PIPELINE */}
+      {tab === 'unified' && <UnifiedDevEnvironmentPanel />}
 
       {/* TAB 1: GAME DEVELOPMENT CENTER (STANDALONE GODOT M9 & M10) */}
       {tab === 'gamedev' && data && (
@@ -701,6 +708,10 @@ export const Milestone10HubView: React.FC<Milestone10HubViewProps> = ({ onNaviga
             <span>{data.bo7DevCenter.isolationNotice}</span>
           </div>
 
+          <Blocker1ResolutionCenter />
+
+          <BlockerResolutionSuitePanel />
+
           {/* 5 Core BO7 Maps: Kino, Nacht, Giant, Origins, Survival */}
           <div className="rounded-xl border border-[var(--bw-border)] bg-[var(--bw-surface)] p-4 space-y-3">
             <h2 className="text-base font-bold text-[var(--bw-text)]">BO7 Target Maps (Kino, Nacht, Giant, Origins &amp; Survival)</h2>
@@ -770,7 +781,7 @@ export const Milestone10HubView: React.FC<Milestone10HubViewProps> = ({ onNaviga
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-sm font-bold text-[var(--bw-text)]">
-                      Blocker #1: C++20 Engine-Level Native Map Abstraction Layer (Kronus DLL — Not GSC)
+                      Experimental Research Prototype (DISABLED — Not a Supported BO7 Loader)
                     </h3>
                     <span className="rounded bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-500">
                       {nativeMapCode.classification}

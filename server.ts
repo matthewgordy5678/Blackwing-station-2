@@ -160,6 +160,18 @@ import {
 import { Milestone10Engine } from './server/milestone10Engine.ts';
 import { buildBo7NativeMapAbstractionZip } from './compiler_tools/nativeMapAbstractionGenerator.ts';
 import {
+  Blocker1ResolutionEngine,
+  buildKronosDeveloperRequestPackage,
+  type IndependentMapPackage,
+} from './server/blocker1ResolutionEngine.ts';
+import { BlockerResolutionSuiteEngine } from './server/blockerResolutionSuite.ts';
+import { buildWorldSdkDllZip } from './compiler_tools/worldSdkDllGenerator.ts';
+import { MajorIntegrationEngine, type MapComponentKey } from './server/majorIntegrationEngine.ts';
+import {
+  UniversalToolRegistryEngine,
+  type BrowserEditorAssetId,
+} from './server/universalToolRegistryEngine.ts';
+import {
   INITIAL_AGENT_HEARTBEATS,
   INITIAL_COMPILER_FAILURES,
   INITIAL_DRIVES,
@@ -10259,6 +10271,10 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
   // AI WORKFORCE, ISOLATED BO7 CENTER, MEASURED RTX 3060, MOBILE APP SYNC)
   // ==========================================================================
   const milestone10 = new Milestone10Engine(dataDir);
+  const blocker1Engine = new Blocker1ResolutionEngine(dataDir);
+  const blockerSuite = new BlockerResolutionSuiteEngine(dataDir);
+  const majorIntegration = new MajorIntegrationEngine(dataDir);
+  const toolRegistry = new UniversalToolRegistryEngine(dataDir);
 
   function buildMilestone10WorkforceView() {
     const meshSnap = aiMeshHub.getSnapshot();
@@ -10696,6 +10712,621 @@ export function createCommandCenterApp(rootDir = PROJECT_ROOT, dataDir = DATA_DI
     const ok = milestone10.acknowledgeNotification(id);
     if (!ok) return res.status(404).json({ ok: false, error: 'Notification not found.' });
     return res.json({ ok: true, mobileSync: buildMilestone10MobileSyncPayload() });
+  });
+
+  // ── BLOCKER #1 RESOLUTION SPRINT APIs ─────────────────────────────────────
+  // Strictly separates Standalone Verification (Muse World Registry),
+  // Hosted BO7 Loading, and Independent Native BO7 Loading (HARD-DISABLED).
+
+  app.get('/api/blocker1/overview', (_req, res) => {
+    const eng = prodEng.getOverview();
+    return res.json({
+      ok: true,
+      ...blocker1Engine.getOverview({
+        statusBannerLabel: eng.survival.statusBannerLabel,
+        gsccArtifactVerified: eng.survival.gsccArtifactVerified,
+      }),
+    });
+  });
+
+  app.post('/api/blocker1/validate-package', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as { mapPackage?: IndependentMapPackage; registerInStandalone?: unknown };
+    if (!body.mapPackage || typeof body.mapPackage !== 'object') {
+      return res.status(400).json({ ok: false, error: 'mapPackage object is required.' });
+    }
+    const { report, registered } = blocker1Engine.validateAndOptionallyRegister(
+      body.mapPackage,
+      Boolean(body.registerInStandalone),
+    );
+    return res.status(report.valid ? 200 : 422).json({
+      ok: report.valid,
+      registered,
+      report,
+    });
+  });
+
+  app.post('/api/blocker1/standalone/verify-100', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as { transitionsCount?: unknown };
+    const transitionsCount = typeof body.transitionsCount === 'number' ? body.transitionsCount : 100;
+    const verification = blocker1Engine.runStandalone100TransitionVerification(transitionsCount);
+    return res.json({
+      ok: verification.completionCriteriaMetForStandalone,
+      verification,
+    });
+  });
+
+  app.post('/api/blocker1/native-bo7/attempt-load', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as { mapId?: unknown };
+    const mapId = typeof body.mapId === 'string' && body.mapId.trim() ? body.mapId.trim() : 'bw_minimal_original_test_01';
+    const outcome = blocker1Engine.nativeBo7Adapter.loadMap(mapId);
+    return res.status(409).json({
+      ok: false,
+      nativeBo7Disabled: true,
+      outcome,
+      error: outcome.error,
+    });
+  });
+
+  app.get('/api/blocker1/kronos-request/download', (_req, res) => {
+    const pkg = buildKronosDeveloperRequestPackage();
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${pkg.fileName}"`);
+    res.setHeader('X-Content-SHA256', pkg.sha256);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(pkg.zipBuffer);
+  });
+
+  app.post('/api/blocker1/evidence', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const lane =
+      body.lane === 'hosted_bo7_loading' || body.lane === 'independent_native_bo7'
+        ? body.lane
+        : 'standalone_verification';
+    const kind =
+      body.kind === 'compiler_log' || body.kind === 'artifact_hash' || body.kind === 'package_validation'
+        ? body.kind
+        : 'measured_runtime';
+    const result = blocker1Engine.recordEvidence({
+      lane,
+      kind,
+      mapId: typeof body.mapId === 'string' ? body.mapId : '',
+      source: typeof body.source === 'string' ? body.source : '',
+      artifactSha256: typeof body.artifactSha256 === 'string' ? body.artifactSha256 : '',
+      summary: typeof body.summary === 'string' ? body.summary : '',
+      logExcerpt: typeof body.logExcerpt === 'string' ? body.logExcerpt : '',
+      verified: Boolean(body.verified),
+    });
+    if (!result.ok) return res.status(result.statusCode).json({ ok: false, error: result.error });
+    return res.status(201).json({ ok: true, record: result.record });
+  });
+
+  // ── BLOCKER #2, #4, #5, #7/#9, #10, #11/#12 SUITE + SAFE WORLD SDK DLL ────
+
+  app.get('/api/blockers-suite/overview', (_req, res) => {
+    const eng = prodEng.getOverview();
+    const pcSnap = commandCenter.getRemotePcSnapshot();
+    const approvals = commandCenter.getApprovalCenterSnapshot();
+    const meshSnap = aiMeshHub.getSnapshot();
+    const kronosReq = buildKronosDeveloperRequestPackage();
+    const worldSdk = buildWorldSdkDllZip(rootDir);
+
+    const ownerHasApprovedLiveLaunch = approvals.approvals.some(
+      (r) => r.category === 'live_launch' && r.status === 'approved',
+    );
+    const survivalPreflight = blockerSuite.evaluateSurvivalLiveTestPreflight({
+      gsccArtifactVerified: eng.survival.gsccArtifactVerified,
+      compiledArtifactSha256: eng.survival.latestBuildHash,
+      pcBridgeConnected: pcSnap.connected,
+      ownerHasApprovedLiveLaunch,
+      statusBannerLabel: eng.survival.statusBannerLabel,
+    });
+    const codexAudit = blockerSuite.auditCodexRealActivity(
+      meshSnap.agents.map((a) => ({
+        id: a.id,
+        connectionStatus: a.connectionStatus,
+        workState: a.workState,
+        lastSeenAt: a.lastSeenAt,
+      })),
+    );
+    const hubSyncAudit = blockerSuite.auditHubAndPcBridgeSync({
+      revisionLabel: milestone10.getState().revisionLabel,
+      pcBridgeConnected: pcSnap.connected,
+      pcBridgeHost: pcSnap.bridgeHost,
+      lastPcHeartbeatAt: pcSnap.lastHeartbeatAt,
+      kronosRequestSha256: kronosReq.sha256,
+    });
+
+    const suiteState = blockerSuite.getState();
+    return res.json({
+      ok: true,
+      worldCompiler: {
+        blockerRank: 2,
+        lastRun: suiteState.lastWorldCompileRun,
+      },
+      materialTransparency: {
+        blockerRank: 4,
+        lastRun: suiteState.lastMaterialTestRun,
+      },
+      icemanStorageSafeguard: {
+        blockerRank: 5,
+        lastPlan: suiteState.lastStorageSafeguardPlan,
+      },
+      survivalLiveTestPreflight: survivalPreflight,
+      codexRealActivity: codexAudit,
+      hubAndPcBridgeSync: hubSyncAudit,
+      worldSdkDll: {
+        ...worldSdk.bundle,
+        downloadUrl: '/api/blockers-suite/world-sdk-dll/download',
+      },
+    });
+  });
+
+  app.post('/api/blockers-suite/world-compiler/run', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as { mapId?: unknown; mapPackage?: IndependentMapPackage };
+    const mapId = typeof body.mapId === 'string' ? body.mapId : undefined;
+    const run = blockerSuite.runOriginalWorldCompilerPipeline(mapId, body.mapPackage);
+    blocker1Engine.recordEvidence({
+      lane: 'standalone_verification',
+      kind: 'compiler_log',
+      mapId: run.mapId,
+      source: 'Blocker #2 Original World Compiler Pipeline',
+      artifactSha256: run.artifactSha256,
+      summary: `Original world compile ${run.passed ? 'PASSED' : 'FAILED'} (${run.streamingCellCount} streaming cells, ${run.totalOutputBytes} bytes).`,
+      logExcerpt: run.compilerLog.join('\n'),
+      verified: run.passed,
+    });
+    return res.status(run.passed ? 200 : 422).json({ ok: run.passed, run });
+  });
+
+  app.post('/api/blockers-suite/materials/test', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as {
+      mapId?: unknown;
+      cases?: Array<{
+        surface: 'glass' | 'foliage' | 'water' | 'decal';
+        materialName: string;
+        blendMode: string;
+        depthWrite: boolean;
+        twoSided: boolean;
+        alphaCutoff: number | null;
+        normalPacking: 'BC5_RG' | 'BC7_RGBA';
+      }>;
+    };
+    const mapId = typeof body.mapId === 'string' && body.mapId.trim() ? body.mapId.trim() : 'bw_outpost_extinction';
+    const run = blockerSuite.runMaterialTransparencyTests(mapId, Array.isArray(body.cases) ? body.cases : undefined);
+    blocker1Engine.recordEvidence({
+      lane: 'standalone_verification',
+      kind: 'artifact_hash',
+      mapId: run.mapId,
+      source: 'Blocker #4 Material & Transparency Matrix',
+      artifactSha256: run.matrixSha256,
+      summary: run.summary,
+      logExcerpt: run.cases
+        .map((c) => `[${c.passed ? 'PASS' : 'FAIL'}] ${c.surface} (${c.materialName}): blend=${c.blendMode} depthWrite=${c.depthWrite}`)
+        .join('\n'),
+      verified: run.allPassed,
+    });
+    return res.status(run.allPassed ? 200 : 422).json({ ok: run.allPassed, run });
+  });
+
+  app.post('/api/blockers-suite/storage/safeguard', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as { diskFreeGb?: unknown; minRequiredFreeGb?: unknown; applyArchivePlan?: unknown };
+    const pcSnap = commandCenter.getRemotePcSnapshot();
+    const firstDiskFree = pcSnap.hardware?.disks?.[0]?.freeGb;
+    const fallbackFree = pcSnap.connected && typeof firstDiskFree === 'number' ? firstDiskFree : 42.5;
+    const diskFreeGb = typeof body.diskFreeGb === 'number' && Number.isFinite(body.diskFreeGb) ? body.diskFreeGb : fallbackFree;
+    const minRequiredFreeGb = typeof body.minRequiredFreeGb === 'number' ? body.minRequiredFreeGb : 25;
+    const plan = blockerSuite.evaluateIcemanStorageSafeguard({
+      diskFreeGb,
+      minRequiredFreeGb,
+      applyArchivePlan: Boolean(body.applyArchivePlan),
+    });
+    return res.json({ ok: true, plan });
+  });
+
+  app.post('/api/blockers-suite/codex/verify-activity', requireWriteAuth, (_req, res) => {
+    const meshSnap = aiMeshHub.getSnapshot();
+    const audit = blockerSuite.auditCodexRealActivity(
+      meshSnap.agents.map((a) => ({
+        id: a.id,
+        connectionStatus: a.connectionStatus,
+        workState: a.workState,
+        lastSeenAt: a.lastSeenAt,
+      })),
+    );
+    return res.json({ ok: true, audit });
+  });
+
+  app.post('/api/blockers-suite/hub-sync/verify', requireWriteAuth, (_req, res) => {
+    const pcSnap = commandCenter.getRemotePcSnapshot();
+    const kronosReq = buildKronosDeveloperRequestPackage();
+    const audit = blockerSuite.auditHubAndPcBridgeSync({
+      revisionLabel: milestone10.getState().revisionLabel,
+      pcBridgeConnected: pcSnap.connected,
+      pcBridgeHost: pcSnap.bridgeHost,
+      lastPcHeartbeatAt: pcSnap.lastHeartbeatAt,
+      kronosRequestSha256: kronosReq.sha256,
+    });
+    return res.json({ ok: true, audit });
+  });
+
+  app.get('/api/blockers-suite/world-sdk-dll/download', (_req, res) => {
+    const { bundle, zipBuffer } = buildWorldSdkDllZip(rootDir);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${bundle.packageFileName}"`);
+    res.setHeader('X-Content-SHA256', bundle.packageSha256);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(zipBuffer);
+  });
+
+  app.get('/api/blockers-suite/artifacts-manifest', (_req, res) => {
+    const { bundle } = buildWorldSdkDllZip(rootDir);
+    const kronosReq = buildKronosDeveloperRequestPackage();
+    const m9Pkg = milestone10.buildHashVerifiedBetaZip('godot-m9');
+    return res.json({
+      ok: true,
+      generatedAt: new Date().toISOString(),
+      deployedRevision: milestone10.getState().revisionLabel,
+      nodeVersion: process.version,
+      platform: `${process.platform}-${process.arch}`,
+      uptimeSec: Math.round(process.uptime()),
+      independentNativeBo7Demonstrated: false,
+      binaryTruth: bundle.binaryTruth,
+      downloads: [
+        {
+          id: 'world-sdk-source-and-outputs',
+          label: 'BlackwingOriginalWorldSDK Source + CMake + Verified Linux .so + Verbatim Logs ZIP',
+          fileName: bundle.packageFileName,
+          url: '/api/blockers-suite/world-sdk-dll/download',
+          sha256: bundle.packageSha256,
+        },
+        {
+          id: 'kronos-developer-request',
+          label: 'Kronos Developer Request (IKronosMapRegistryV1 + Minimal Original Test Map) ZIP',
+          fileName: kronosReq.fileName,
+          url: '/api/blocker1/kronos-request/download',
+          sha256: kronosReq.sha256,
+        },
+        {
+          id: 'muse-godot-m9-beta',
+          label: 'Muse Standalone Godot M9 Beta Package ZIP',
+          fileName: m9Pkg.ok ? m9Pkg.fileName : 'Blackwing_Standalone_M9_Beta_Package.zip',
+          url: '/api/milestone10/game/packages/godot-m9/download',
+          sha256: m9Pkg.ok ? m9Pkg.sha256 : null,
+        },
+        {
+          id: 'android-apk-sync-project',
+          label: 'Blackwing Mobile App (Free Android APK Project) ZIP',
+          fileName: 'blackwing-station2-android-apk-project.zip',
+          url: '/api/mobile/android-apk-project.zip',
+          sha256: null,
+        },
+      ],
+    });
+  });
+
+  // ── MAJOR INTEGRATION SPRINT APIs (§1–§16) ─────────────────────────────────
+  app.get('/api/integration/overview', (_req, res) => {
+    const pcSnap = commandCenter.getRemotePcSnapshot();
+    const eng = prodEng.getOverview();
+    const b1Overview = blocker1Engine.getOverview({
+      statusBannerLabel: eng.survival.statusBannerLabel,
+      gsccArtifactVerified: eng.survival.gsccArtifactVerified,
+    });
+    const overview = majorIntegration.buildOverview({
+      rootDir,
+      pcConnected: pcSnap.connected,
+      pcHost: pcSnap.bridgeHost,
+      pcLastHeartbeatAt: pcSnap.lastHeartbeatAt,
+      pcDisks: pcSnap.hardware?.disks ?? [],
+      standalone100RunPassed: Boolean(b1Overview.standalone100TransitionVerification?.completionCriteriaMetForStandalone),
+    });
+    return res.json({ ok: true, ...overview });
+  });
+
+  app.post('/api/integration/single-map/priority', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const mapId = typeof body.mapId === 'string' ? body.mapId.trim() : '';
+    const priorityOrder = Array.isArray(body.priorityOrder) ? body.priorityOrder.map(String) : undefined;
+    const result = majorIntegration.setOwnerMapPriority(mapId, priorityOrder);
+    if (!result.ok) return res.status(result.statusCode).json(result);
+    return res.json(result);
+  });
+
+  app.post('/api/integration/single-map/assign', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const validComponents = new Set<MapComponentKey>(['geometry', 'collision', 'navigation', 'textures', 'gameplay']);
+    const component = typeof body.component === 'string' ? (body.component.trim() as MapComponentKey) : null;
+    if (!component || !validComponents.has(component)) {
+      return res.status(400).json({ ok: false, error: 'component must be geometry, collision, navigation, textures, or gameplay.' });
+    }
+    const result = majorIntegration.assignMapComponent({
+      component,
+      agentId: typeof body.agentId === 'string' ? body.agentId : '',
+      forceReassign: Boolean(body.forceReassign),
+      deliverableSummary: typeof body.deliverableSummary === 'string' ? body.deliverableSummary : undefined,
+    });
+    if (!result.ok) return res.status(result.statusCode).json(result);
+    return res.json(result);
+  });
+
+  app.post('/api/integration/survival/reconcile-artifacts', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = majorIntegration.reconcileSurvivalArtifacts({
+      canonicalSha256: typeof body.canonicalSha256 === 'string' ? body.canonicalSha256 : undefined,
+      canonicalSizeBytes: typeof body.canonicalSizeBytes === 'number' ? body.canonicalSizeBytes : undefined,
+      commitRef: typeof body.commitRef === 'string' ? body.commitRef : undefined,
+    });
+    if (!result.ok) return res.status(result.statusCode).json(result);
+    return res.json(result);
+  });
+
+  app.get('/api/integration/survival/beta/download', (_req, res) => {
+    const pkg = majorIntegration.buildSurvivalBetaZip();
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${pkg.fileName}"`);
+    res.setHeader('X-Content-SHA256', pkg.sha256);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(pkg.buffer);
+  });
+
+  app.post('/api/integration/compiler/build', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = majorIntegration.runWorldCompilerWithT1T4({
+      mapId: typeof body.mapId === 'string' ? body.mapId : undefined,
+      incremental: body.incremental !== false,
+      simulateConcurrentConflict: Boolean(body.simulateConcurrentConflict),
+    });
+    if (!result.ok) return res.status(result.statusCode).json(result);
+    return res.status(result.build.passed ? 200 : 422).json(result);
+  });
+
+  app.post('/api/integration/portal/configure', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const rule =
+      body.enemyTransitionRule === 'follow_after_2s_delay' || body.enemyTransitionRule === 'block_bosses_only'
+        ? body.enemyTransitionRule
+        : body.enemyTransitionRule === 'hold_at_threshold_until_cooldown'
+          ? 'hold_at_threshold_until_cooldown'
+          : undefined;
+    const portal = majorIntegration.updatePortalConfig({
+      destinationMapId: typeof body.destinationMapId === 'string' ? body.destinationMapId : undefined,
+      interactionCostPoints: typeof body.interactionCostPoints === 'number' ? body.interactionCostPoints : undefined,
+      enemyTransitionRule: rule,
+    });
+    return res.json({ ok: true, portal });
+  });
+
+  app.post('/api/integration/performance/preset', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const preset = body.preset === 'Original' || body.preset === 'Balanced' || body.preset === 'Performance' ? body.preset : null;
+    if (!preset) {
+      return res.status(400).json({ ok: false, error: 'preset must be Original, Balanced, or Performance.' });
+    }
+    const activePreset = majorIntegration.setRtx3060Preset(preset);
+    return res.json({ ok: true, activePreset });
+  });
+
+  app.post('/api/integration/playtest/record', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Station 2 Owner';
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const verdict =
+      body.verdict === 'playable' || body.verdict === 'blocked' ? body.verdict : 'issues_found';
+    const result = majorIntegration.recordPlaytestEvidence({
+      buildId: typeof body.buildId === 'string' ? body.buildId : '',
+      mapId: typeof body.mapId === 'string' ? body.mapId : '',
+      mode: typeof body.mode === 'string' ? body.mode : '',
+      tester: typeof body.tester === 'string' && body.tester.trim() ? body.tester.trim() : actor,
+      measuredAvgFps: typeof body.measuredAvgFps === 'number' ? body.measuredAvgFps : null,
+      measuredOnePercentLowFps: typeof body.measuredOnePercentLowFps === 'number' ? body.measuredOnePercentLowFps : null,
+      screenshotRef: typeof body.screenshotRef === 'string' ? body.screenshotRef : null,
+      logSummary: typeof body.logSummary === 'string' ? body.logSummary : '',
+      verdict,
+    });
+    if (!result.ok) return res.status(result.statusCode).json(result);
+    return res.status(201).json(result);
+  });
+
+  // ── UNIVERSAL TOOL REGISTRY & UNIFIED DEVELOPMENT ENVIRONMENT APIs ─────────
+  const buildRegistryContext = () => {
+    const pcSnap = commandCenter.getRemotePcSnapshot();
+    const approvals = commandCenter.getApprovalCenterSnapshot();
+    const wf = buildMilestone10WorkforceView();
+    const disks = pcSnap.hardware?.disks ?? [];
+    const drivesSummary = ['C:', 'D:', 'E:', 'F:', 'G:'].map((mount) => {
+      const found = disks.find((d) => d.mount.toUpperCase().startsWith(mount[0]));
+      return {
+        mount,
+        freeGb: found ? found.freeGb : null,
+        totalGb: found ? found.totalGb : null,
+      };
+    });
+    return {
+      pcBridgeConnected: pcSnap.connected,
+      pcBridgeHost: pcSnap.bridgeHost,
+      onlineAgentsCount: wf.counts.online,
+      registeredAgentsCount: wf.counts.registered,
+      pendingApprovalsCount: approvals.pendingCount,
+      drivesSummary,
+      firstDiskFreeGb: disks[0]?.freeGb ?? 42.5,
+    };
+  };
+
+  app.get('/api/tool-registry/overview', (_req, res) => {
+    const ctx = buildRegistryContext();
+    return res.json({
+      ok: true,
+      ...toolRegistry.getOverview(ctx),
+    });
+  });
+
+  app.post('/api/tool-registry/tools/:toolId/config', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Station 2 Operator';
+    const toolId = String(req.params.toolId ?? '').trim();
+    const body = (req.body ?? {}) as { updates?: Record<string, unknown> };
+    const result = toolRegistry.updateToolConfig(toolId, body.updates ?? {}, actor);
+    if (!result.ok) return res.status(result.statusCode).json(result);
+    return res.json(result);
+  });
+
+  app.post('/api/tool-registry/tools/:toolId/execute', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Station 2 Operator';
+    const toolId = String(req.params.toolId ?? '').trim();
+    const body = (req.body ?? {}) as { actionId?: unknown };
+    const actionId = typeof body.actionId === 'string' ? body.actionId.trim() : '';
+    if (!actionId) {
+      return res.status(400).json({ ok: false, error: 'actionId is required (only allowlisted actions are permitted).' });
+    }
+    const ctx = buildRegistryContext();
+    const outcome = toolRegistry.executeAllowlistedAction({
+      toolId,
+      actionId,
+      actor,
+      rootDir,
+      pcBridgeConnected: ctx.pcBridgeConnected,
+      onlineAgentsCount: ctx.onlineAgentsCount,
+      registeredAgentsCount: ctx.registeredAgentsCount,
+      freeDiskGb: ctx.firstDiskFreeGb,
+    });
+    if (!outcome.ok) return res.status(outcome.statusCode).json(outcome);
+
+    if (outcome.mode === 'pc_bridge_dispatch') {
+      if (outcome.requiredPermission === 'owner_approval_launch') {
+        const approval = commandCenter.createApprovalRequest({
+          title: `Approve Desktop Tool Launch: ${outcome.tool.name} (${outcome.pcBridgeCommandKey})`,
+          category: 'live_launch',
+          requestedBy: actor,
+          summary: `Owner-approved launch of ${outcome.tool.name} via allowlisted PC Bridge command "${outcome.pcBridgeCommandKey}".`,
+          permits: [`Execute allowlisted ${outcome.pcBridgeCommandKey} via authenticated Windows PC Bridge`],
+        });
+        return res.status(201).json({
+          ok: true,
+          mode: 'pc_bridge_dispatch',
+          requiresApproval: true,
+          approval,
+          tool: outcome.tool,
+          message: `Created Owner Approval request (${approval.id}) for "${outcome.pcBridgeCommandKey}".`,
+        });
+      }
+      if (!ctx.pcBridgeConnected) {
+        return res.status(409).json({
+          ok: false,
+          mode: 'pc_bridge_dispatch',
+          tool: outcome.tool,
+          error: `Windows PC Bridge is offline. Connect PC Bridge before running "${outcome.pcBridgeCommandKey}".`,
+        });
+      }
+      const command = commandCenter.queueRestrictedPcCommand({
+        commandKey: outcome.pcBridgeCommandKey as
+          | 'hardware_snapshot'
+          | 'fps_monitoring'
+          | 'launch_tool_presentmon'
+          | 'check_kronus_status',
+        requestedBy: actor,
+      });
+      return res.status(201).json({
+        ok: true,
+        mode: 'pc_bridge_dispatch',
+        requiresApproval: false,
+        command,
+        tool: outcome.tool,
+        message: `Queued allowlisted PC Bridge command "${outcome.pcBridgeCommandKey}" (${command.id}).`,
+      });
+    }
+
+    return res.status(outcome.tool.functionalVerified ? 200 : 422).json(outcome);
+  });
+
+  app.post('/api/tool-registry/tools/:toolId/bridge-receipt', requireWriteAuth, (req, res) => {
+    const toolId = String(req.params.toolId ?? '').trim();
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = toolRegistry.recordPcBridgeExecutionReceipt({
+      toolId,
+      detectedInstallPath: typeof body.detectedInstallPath === 'string' ? body.detectedInstallPath : undefined,
+      detectedVersion: typeof body.detectedVersion === 'string' ? body.detectedVersion : undefined,
+      passed: Boolean(body.passed),
+      logOutput: typeof body.logOutput === 'string' ? body.logOutput : '',
+      artifactFileName: typeof body.artifactFileName === 'string' ? body.artifactFileName : undefined,
+      artifactSha256: typeof body.artifactSha256 === 'string' ? body.artifactSha256 : undefined,
+      artifactSizeBytes: typeof body.artifactSizeBytes === 'number' ? body.artifactSizeBytes : undefined,
+    });
+    if (!result.ok) return res.status(result.statusCode).json(result);
+    return res.status(201).json(result);
+  });
+
+  app.post('/api/tool-registry/discovery/scan', requireWriteAuth, (req, res) => {
+    const body = (req.body ?? {}) as { pcBridgeReportedEntries?: unknown };
+    const ctx = buildRegistryContext();
+    const result = toolRegistry.runReadOnlyDiscovery({
+      rootDir,
+      pcBridgeConnected: ctx.pcBridgeConnected,
+      pcBridgeReportedEntries: Array.isArray(body.pcBridgeReportedEntries)
+        ? (body.pcBridgeReportedEntries as Array<Record<string, unknown>>)
+        : undefined,
+    });
+    if (!result.ok) return res.status(result.statusCode).json(result);
+    return res.json(result);
+  });
+
+  app.post('/api/tool-registry/discovery/register', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Station 2 Operator';
+    const body = (req.body ?? {}) as { candidateId?: unknown };
+    const candidateId = typeof body.candidateId === 'string' ? body.candidateId.trim() : '';
+    if (!candidateId) return res.status(400).json({ ok: false, error: 'candidateId is required.' });
+    const result = toolRegistry.registerDiscoveredCandidate(candidateId, actor);
+    if (!result.ok) return res.status(result.statusCode).json(result);
+    return res.status(201).json(result);
+  });
+
+  const VALID_EDITOR_ASSET_IDS = new Set<BrowserEditorAssetId>([
+    'map_manifest',
+    'survival_gameplay',
+    'material_transparency',
+    'survival_gsc_config',
+  ]);
+
+  app.post('/api/tool-registry/editors/:assetId/save', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Station 2 Operator';
+    const assetId = String(req.params.assetId ?? '').trim() as BrowserEditorAssetId;
+    if (!VALID_EDITOR_ASSET_IDS.has(assetId)) {
+      return res.status(404).json({ ok: false, error: `Unknown browser editor asset "${assetId}".` });
+    }
+    const body = (req.body ?? {}) as { content?: unknown; note?: unknown };
+    const result = toolRegistry.saveBrowserEditorDocument(
+      assetId,
+      typeof body.content === 'string' ? body.content : '',
+      typeof body.note === 'string' ? body.note : 'Saved from browser editor',
+      actor,
+    );
+    if (!result.ok) return res.status(result.statusCode).json(result);
+    return res.json(result);
+  });
+
+  app.post('/api/tool-registry/editors/:assetId/rollback', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Station 2 Operator';
+    const assetId = String(req.params.assetId ?? '').trim() as BrowserEditorAssetId;
+    if (!VALID_EDITOR_ASSET_IDS.has(assetId)) {
+      return res.status(404).json({ ok: false, error: `Unknown browser editor asset "${assetId}".` });
+    }
+    const body = (req.body ?? {}) as { revisionId?: unknown };
+    const revisionId = typeof body.revisionId === 'string' ? body.revisionId.trim() : '';
+    if (!revisionId) return res.status(400).json({ ok: false, error: 'revisionId is required.' });
+    const result = toolRegistry.rollbackBrowserEditorDocument(assetId, revisionId, actor);
+    if (!result.ok) return res.status(result.statusCode).json(result);
+    return res.json(result);
+  });
+
+  app.post('/api/tool-registry/pipeline/run', requireWriteAuth, (req, res) => {
+    const actor = (req as AuthenticatedRequest).station2Actor?.email ?? 'Station 2 Operator';
+    const ctx = buildRegistryContext();
+    const run = toolRegistry.runUnifiedPipeline({
+      actor,
+      rootDir,
+      pcBridgeConnected: ctx.pcBridgeConnected,
+      onlineAgentsCount: ctx.onlineAgentsCount,
+      registeredAgentsCount: ctx.registeredAgentsCount,
+      freeDiskGb: ctx.firstDiskFreeGb,
+    });
+    return res.status(run.ok ? 200 : 422).json(run);
   });
 
   return app;

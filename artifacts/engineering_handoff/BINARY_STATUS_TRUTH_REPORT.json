@@ -1,0 +1,24 @@
+{
+  "generatedAt": "2026-12-18T08:08:54.830Z",
+  "revisionLabel": "station2-2.8.0-m10",
+  "hostPlatform": "Linux localhost 4.19.0-gvisor #1 SMP Sun Jan 10 15:06:54 PST 2016 x86_64 GNU/Linux",
+  "compilerUsed": "g++ (Debian 12.2.0-14+deb12u1) 12.2.0",
+  "windowsPeDllExists": false,
+  "windowsPeDllReason": "This AI Studio build container is Debian Linux x86_64 without MinGW-w64 or MSVC. Portable C++20 source + CMakeLists.txt are verified with g++ 12.2.0 (-std=c++20 -Wall -Wextra -Werror) and ready to compile into Windows PE32+ BlackwingOriginalWorldSDK.dll on Windows PC.",
+  "linuxElfSharedObjectExists": true,
+  "linuxSharedLibrary": {
+    "path": "build_outputs/linux_x86_64/libBlackwingOriginalWorldSDK.so",
+    "fileSignature": "/app/applet/artifacts/engineering_handoff/linux_x86_64/libBlackwingOriginalWorldSDK.so: ELF 64-bit LSB shared object, x86-64, version 1 (GNU/Linux), dynamically linked, BuildID[sha1]=bcd5d252f5d6a11ddb7fe9917de19f22f9ada5aa, not stripped",
+    "sizeBytes": 130136,
+    "sha256": "9af65c352638b5a15d9732f8a84bb7ab6d9b3c7e508503e455525395982cc80d"
+  },
+  "linuxTestBinary": {
+    "path": "build_outputs/linux_x86_64/blackwing_world_sdk_tests",
+    "fileSignature": "/app/applet/artifacts/engineering_handoff/linux_x86_64/blackwing_world_sdk_tests: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=fb1cbcb37095b65ea007cdeb4bb47ca5b18261af, for GNU/Linux 3.2.0, not stripped",
+    "sizeBytes": 17296,
+    "sha256": "cb8277a09f6ce270af2653a865cac6827b183396cfdc7d3977b150577d5673f5",
+    "testOutput": "[PASS] BlackwingOriginalWorldSDK.dll C++20 suite passed (6/6 assertions)."
+  },
+  "independentNativeBo7Demonstrated": false,
+  "nativeBo7Status": "DISABLED — awaiting documented IKronosMapRegistryV1 interface from Kronos maintainers."
+}
